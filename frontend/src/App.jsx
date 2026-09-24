@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import RegisterForm from "./RegisterForm.jsx";
+
 
 const labels = {
   checking: "Checking backend...",
@@ -37,6 +39,7 @@ function App() {
           <span aria-hidden="true" />
           {labels[backendStatus]}
         </p>
+        <RegisterForm />
       </section>
     </main>
   );
