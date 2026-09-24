@@ -51,7 +51,7 @@ function RegisterForm() {
   }
 
   return (
-    <form className="registration" onSubmit={submitForm}>
+    <form className="auth-form" onSubmit={submitForm}>
       <div>
         <h2>Create an account</h2>
         <p>Start saving your predictions and results.</p>

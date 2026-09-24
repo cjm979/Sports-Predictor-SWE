@@ -78,7 +78,7 @@ h1 {
   background: #dc2626;
 }
 
-.registration {
+.auth-form {
   display: grid;
   gap: 18px;
   margin-top: 36px;
@@ -86,23 +86,25 @@ h1 {
   border-top: 1px solid #dce3ee;
 }
 
-.registration h2 {
+.auth-form h2,
+.account-panel h2 {
   margin: 0 0 6px;
   font-size: 1.5rem;
 }
 
-.registration p {
+.auth-form p,
+.account-panel p {
   margin: 0;
   color: #58647a;
 }
 
-.registration label {
+.auth-form label {
   display: grid;
   gap: 8px;
   font-weight: 600;
 }
 
-.registration input {
+.auth-form input {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid #cbd5e1;
@@ -112,12 +114,12 @@ h1 {
   font: inherit;
 }
 
-.registration input:focus {
+.auth-form input:focus {
   border-color: #2563eb;
   outline: 3px solid rgb(37 99 235 / 15%);
 }
 
-.registration button {
+.auth-form button {
   padding: 12px 18px;
   border: 0;
   border-radius: 8px;
@@ -128,29 +130,67 @@ h1 {
   cursor: pointer;
 }
 
-.registration button:hover:not(:disabled) {
+.auth-form button:hover:not(:disabled) {
   background: #1d4ed8;
 }
 
-.registration button:disabled {
+.auth-form button:disabled,
+.account-panel button:disabled {
   cursor: wait;
   opacity: 0.65;
 }
 
-.registration .feedback {
+.feedback {
   padding: 12px 14px;
   border-radius: 8px;
   font-weight: 600;
 }
 
-.registration .feedback--success {
+.feedback--success {
   color: #166534;
   background: #dcfce7;
 }
 
-.registration .feedback--error {
+.feedback--error {
   color: #991b1b;
   background: #fee2e2;
+}
+
+.auth-loading {
+  margin: 36px 0 0;
+  padding-top: 32px;
+  border-top: 1px solid #dce3ee;
+  color: #58647a;
+}
+
+.account-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 36px;
+  padding-top: 32px;
+  border-top: 1px solid #dce3ee;
+}
+
+.account-panel button {
+  padding: 10px 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #172033;
+  background: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.account-panel button:hover:not(:disabled) {
+  background: #f3f6fb;
+}
+
+.account-panel .feedback {
+  flex-basis: 100%;
 }
 
 @media (max-width: 520px) {

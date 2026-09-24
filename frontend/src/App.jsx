@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import LoginForm from "./LoginForm.jsx";
 import RegisterForm from "./RegisterForm.jsx";
 
 
@@ -12,6 +13,10 @@ const labels = {
 
 function App() {
   const [backendStatus, setBackendStatus] = useState("checking");
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => {
     fetch("/api/health")
@@ -25,7 +30,40 @@ function App() {
         setBackendStatus(data.status === "ok" ? "connected" : "unavailable");
       })
       .catch(() => setBackendStatus("unavailable"));
+
+    fetch("/api/me")
+      .then((response) => {
+        if (response.status === 401) {
+          return null;
+        }
+        if (!response.ok) {
+          throw new Error("Session request failed");
+        }
+        return response.json();
+      })
+      .then((data) => setUser(data?.user ?? null))
+      .catch(() => setUser(null))
+      .finally(() => setAuthChecked(true));
   }, []);
+
+  async function logout() {
+    setLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      const response = await fetch("/api/logout", { method: "POST" });
+
+      if (!response.ok) {
+        throw new Error("Logout request failed");
+      }
+
+      setUser(null);
+    } catch {
+      setLogoutError("Unable to log out");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <main className="page">
@@ -39,7 +77,31 @@ function App() {
           <span aria-hidden="true" />
           {labels[backendStatus]}
         </p>
-        <RegisterForm />
+        {!authChecked && <p className="auth-loading">Checking session...</p>}
+
+        {authChecked && !user && (
+          <>
+            <LoginForm onLogin={setUser} />
+            <RegisterForm />
+          </>
+        )}
+
+        {authChecked && user && (
+          <section className="account-panel">
+            <div>
+              <h2>Welcome, {user.username}</h2>
+              <p>{user.email}</p>
+            </div>
+            <button type="button" onClick={logout} disabled={loggingOut}>
+              {loggingOut ? "Logging out..." : "Log out"}
+            </button>
+            {logoutError && (
+              <p className="feedback feedback--error" role="alert">
+                {logoutError}
+              </p>
+            )}
+          </section>
+        )}
       </section>
     </main>
   );
