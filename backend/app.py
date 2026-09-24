@@ -1,15 +1,21 @@
+import os
 import sqlite3
 from pathlib import Path
 
-from flask import Flask, jsonify, request
-from werkzeug.security import generate_password_hash
+from flask import Flask, jsonify, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from backend.db import get_db, init_app
 
 
 app = Flask(__name__)
 app.config["DATABASE"] = Path(app.instance_path) / "sports_predictor.sqlite3"
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev")
 init_app(app)
+
+
+def public_user(user):
+    return {"id": user["id"], "username": user["username"], "email": user["email"]}
 
 
 @app.get("/api/health")
@@ -58,6 +64,58 @@ def register():
         ),
         201,
     )
+
+
+@app.post("/api/login")
+def login():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    username = data.get("username")
+    password = data.get("password")
+
+    if not all(
+        isinstance(value, str) and value.strip() for value in (username, password)
+    ):
+        return jsonify(error="Username and password are required"), 400
+
+    user = get_db().execute(
+        "SELECT * FROM users WHERE username = ?", (username.strip(),)
+    ).fetchone()
+
+    if user is None or not check_password_hash(user["password_hash"], password):
+        return jsonify(error="Invalid username or password"), 401
+
+    session.clear()
+    session["user_id"] = user["id"]
+
+    return jsonify(user=public_user(user))
+
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(message="Logged out")
+
+
+@app.get("/api/me")
+def current_user():
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    user = get_db().execute(
+        "SELECT * FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+
+    if user is None:
+        session.clear()
+        return jsonify(error="Authentication required"), 401
+
+    return jsonify(user=public_user(user))
 
 
 if __name__ == "__main__":
