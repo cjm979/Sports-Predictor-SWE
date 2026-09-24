@@ -6,12 +6,17 @@ from flask import Flask, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from backend.db import get_db, init_app
+from backend.games import init_app as init_games
 
 
 app = Flask(__name__)
 app.config["DATABASE"] = Path(app.instance_path) / "sports_predictor.sqlite3"
+app.config["GAMES_FILE"] = (
+    Path(__file__).resolve().parent.parent / "nfl" / "games" / "games.csv"
+)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev")
 init_app(app)
+init_games(app)
 
 
 def public_user(user):
