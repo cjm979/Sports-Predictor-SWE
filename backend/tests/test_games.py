@@ -74,6 +74,28 @@ def saved_games():
         ]
 
 
+def save_game(source_id, starts_at, week, home_odds, away_odds):
+    with app.app_context():
+        database = get_db()
+        database.execute(
+            """
+            INSERT INTO games (
+                source_id,
+                sport,
+                week,
+                home_team,
+                away_team,
+                starts_at,
+                home_odds,
+                away_odds
+            )
+            VALUES (?, 'NFL', ?, 'SEA', 'NE', ?, ?, ?)
+            """,
+            (source_id, week, starts_at, home_odds, away_odds),
+        )
+        database.commit()
+
+
 def test_imports_2026_regular_season_games(games_database):
     write_games(
         games_database,
@@ -138,3 +160,37 @@ def test_reimport_updates_existing_game(games_database):
     assert result.exit_code == 0
     assert len(saved_games()) == 1
     assert saved_games()[0]["home_score"] == 21
+
+
+def test_lists_upcoming_games_in_start_time_order(games_database):
+    save_game("past", "2000-09-10T13:00:00-04:00", 1, -120, 110)
+    save_game("later", "2099-09-17T13:00:00-04:00", 2, -130, 120)
+    save_game("earlier", "2099-09-10T13:00:00-04:00", 1, -110, 100)
+
+    response = app.test_client().get("/api/games")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "games": [
+            {
+                "id": 3,
+                "sport": "NFL",
+                "week": 1,
+                "home_team": "SEA",
+                "away_team": "NE",
+                "starts_at": "2099-09-10T13:00:00-04:00",
+                "home_odds": -110.0,
+                "away_odds": 100.0,
+            },
+            {
+                "id": 2,
+                "sport": "NFL",
+                "week": 2,
+                "home_team": "SEA",
+                "away_team": "NE",
+                "starts_at": "2099-09-17T13:00:00-04:00",
+                "home_odds": -130.0,
+                "away_odds": 120.0,
+            },
+        ]
+    }

@@ -28,6 +28,28 @@ def health():
     return jsonify(status="ok")
 
 
+@app.get("/api/games")
+def upcoming_games():
+    games = get_db().execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds
+        FROM games
+        WHERE datetime(starts_at) >= datetime('now')
+        ORDER BY datetime(starts_at), id
+        """
+    ).fetchall()
+
+    return jsonify(games=[dict(game) for game in games])
+
+
 @app.post("/api/register")
 def register():
     data = request.get_json(silent=True)
