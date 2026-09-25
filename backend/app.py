@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Flask, jsonify, request, session
@@ -48,6 +49,70 @@ def upcoming_games():
     ).fetchall()
 
     return jsonify(games=[dict(game) for game in games])
+
+
+@app.post("/api/predictions")
+def submit_prediction():
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    game_id = data.get("game_id")
+    predicted_winner = data.get("predicted_winner")
+
+    if (
+        not isinstance(game_id, int)
+        or isinstance(game_id, bool)
+        or not isinstance(predicted_winner, str)
+        or not predicted_winner.strip()
+    ):
+        return jsonify(error="Game and predicted winner are required"), 400
+
+    database = get_db()
+    game = database.execute(
+        "SELECT id, home_team, away_team, starts_at FROM games WHERE id = ?",
+        (game_id,),
+    ).fetchone()
+
+    if game is None:
+        return jsonify(error="Game not found"), 404
+
+    predicted_winner = predicted_winner.strip().upper()
+
+    if predicted_winner not in (game["home_team"], game["away_team"]):
+        return jsonify(error="Predicted winner must be a team in the game"), 400
+
+    if datetime.fromisoformat(game["starts_at"]) <= datetime.now(timezone.utc):
+        return jsonify(error="Game has already started"), 409
+
+    try:
+        cursor = database.execute(
+            """
+            INSERT INTO predictions (user_id, game_id, predicted_winner)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, game_id, predicted_winner),
+        )
+        database.commit()
+    except sqlite3.IntegrityError:
+        return jsonify(error="Prediction already submitted for this game"), 409
+
+    return (
+        jsonify(
+            prediction={
+                "id": cursor.lastrowid,
+                "game_id": game_id,
+                "predicted_winner": predicted_winner,
+            }
+        ),
+        201,
+    )
 
 
 @app.post("/api/register")
