@@ -51,6 +51,38 @@ def upcoming_games():
     return jsonify(games=[dict(game) for game in games])
 
 
+@app.get("/api/predictions")
+def prediction_history():
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    predictions = get_db().execute(
+        """
+        SELECT
+            predictions.id,
+            predictions.game_id,
+            predictions.predicted_winner,
+            predictions.created_at AS submitted_at,
+            games.sport,
+            games.week,
+            games.home_team,
+            games.away_team,
+            games.starts_at,
+            games.home_score,
+            games.away_score
+        FROM predictions
+        JOIN games ON games.id = predictions.game_id
+        WHERE predictions.user_id = ?
+        ORDER BY predictions.created_at DESC, predictions.id DESC
+        """,
+        (user_id,),
+    ).fetchall()
+
+    return jsonify(predictions=[dict(prediction) for prediction in predictions])
+
+
 @app.post("/api/predictions")
 def submit_prediction():
     user_id = session.get("user_id")

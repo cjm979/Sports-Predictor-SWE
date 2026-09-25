@@ -19,22 +19,32 @@ def client(tmp_path):
         yield test_client
 
 
-def log_in(client):
+def log_in(
+    client,
+    username="sebastian",
+    email="sebastian@example.com",
+):
     client.post(
         "/api/register",
         json={
-            "username": "sebastian",
-            "email": "sebastian@example.com",
+            "username": username,
+            "email": email,
             "password": "password",
         },
     )
     client.post(
         "/api/login",
-        json={"username": "sebastian", "password": "password"},
+        json={"username": username, "password": "password"},
     )
 
 
-def add_game(source_id="future", starts_at="2099-09-10T13:00:00-04:00"):
+def add_game(
+    source_id="future",
+    starts_at="2099-09-10T13:00:00-04:00",
+    week=1,
+    home_score=None,
+    away_score=None,
+):
     with app.app_context():
         database = get_db()
         cursor = database.execute(
@@ -45,11 +55,13 @@ def add_game(source_id="future", starts_at="2099-09-10T13:00:00-04:00"):
                 week,
                 home_team,
                 away_team,
-                starts_at
+                starts_at,
+                home_score,
+                away_score
             )
-            VALUES (?, 'NFL', 1, 'SEA', 'NE', ?)
+            VALUES (?, 'NFL', ?, 'SEA', 'NE', ?, ?, ?)
             """,
-            (source_id, starts_at),
+            (source_id, week, starts_at, home_score, away_score),
         )
         database.commit()
         return cursor.lastrowid
@@ -156,3 +168,77 @@ def test_prevents_duplicate_prediction(client):
     assert duplicate_response.get_json() == {
         "error": "Prediction already submitted for this game"
     }
+
+
+def test_lists_predictions_with_game_details_newest_first(client):
+    log_in(client)
+    first_game_id = add_game(home_score=21, away_score=17)
+    second_game_id = add_game(
+        source_id="future-two",
+        starts_at="2099-09-17T13:00:00-04:00",
+        week=2,
+    )
+    client.post(
+        "/api/predictions",
+        json={"game_id": first_game_id, "predicted_winner": "SEA"},
+    )
+    client.post(
+        "/api/predictions",
+        json={"game_id": second_game_id, "predicted_winner": "NE"},
+    )
+
+    response = client.get("/api/predictions")
+
+    assert response.status_code == 200
+    predictions = response.get_json()["predictions"]
+    submitted_at = [prediction.pop("submitted_at") for prediction in predictions]
+    assert all(submitted_at)
+    assert predictions == [
+        {
+            "id": 2,
+            "game_id": second_game_id,
+            "predicted_winner": "NE",
+            "sport": "NFL",
+            "week": 2,
+            "home_team": "SEA",
+            "away_team": "NE",
+            "starts_at": "2099-09-17T13:00:00-04:00",
+            "home_score": None,
+            "away_score": None,
+        },
+        {
+            "id": 1,
+            "game_id": first_game_id,
+            "predicted_winner": "SEA",
+            "sport": "NFL",
+            "week": 1,
+            "home_team": "SEA",
+            "away_team": "NE",
+            "starts_at": "2099-09-10T13:00:00-04:00",
+            "home_score": 21,
+            "away_score": 17,
+        },
+    ]
+
+
+def test_history_requires_authentication(client):
+    response = client.get("/api/predictions")
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_history_returns_only_current_users_predictions(client):
+    log_in(client)
+    game_id = add_game()
+    client.post(
+        "/api/predictions",
+        json={"game_id": game_id, "predicted_winner": "SEA"},
+    )
+    client.post("/api/logout")
+    log_in(client, username="other", email="other@example.com")
+
+    response = client.get("/api/predictions")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"predictions": []}
