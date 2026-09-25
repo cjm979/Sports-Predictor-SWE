@@ -26,6 +26,9 @@ function UpcomingGames() {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [submittingGameId, setSubmittingGameId] = useState(null);
+  const [predictions, setPredictions] = useState({});
+  const [predictionErrors, setPredictionErrors] = useState({});
 
   useEffect(() => {
     fetch("/api/games")
@@ -39,6 +42,36 @@ function UpcomingGames() {
       .catch(() => setError("Unable to load upcoming games"))
       .finally(() => setLoading(false));
   }, []);
+
+  async function submitPrediction(gameId, team) {
+    setSubmittingGameId(gameId);
+    setPredictionErrors((current) => ({ ...current, [gameId]: "" }));
+
+    try {
+      const response = await fetch("/api/predictions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game_id: gameId, predicted_winner: team }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to submit prediction");
+      }
+
+      setPredictions((current) => ({
+        ...current,
+        [gameId]: data.prediction.predicted_winner,
+      }));
+    } catch (predictionError) {
+      setPredictionErrors((current) => ({
+        ...current,
+        [gameId]: predictionError.message || "Unable to submit prediction",
+      }));
+    } finally {
+      setSubmittingGameId(null);
+    }
+  }
 
   return (
     <section className="games-panel">
@@ -74,6 +107,44 @@ function UpcomingGames() {
                 <strong>{game.home_team}</strong>
                 <span>{formatOdds(game.home_odds)}</span>
               </div>
+              {predictions[game.id] ? (
+                <p
+                  className="feedback feedback--success prediction-feedback"
+                  aria-live="polite"
+                >
+                  Prediction submitted: {predictions[game.id]}
+                </p>
+              ) : (
+                <div className="prediction-actions">
+                  <button
+                    type="button"
+                    onClick={() => submitPrediction(game.id, game.away_team)}
+                    disabled={submittingGameId !== null}
+                  >
+                    Pick {game.away_team}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => submitPrediction(game.id, game.home_team)}
+                    disabled={submittingGameId !== null}
+                  >
+                    Pick {game.home_team}
+                  </button>
+                </div>
+              )}
+              {submittingGameId === game.id && (
+                <p className="prediction-status" aria-live="polite">
+                  Saving prediction...
+                </p>
+              )}
+              {predictionErrors[game.id] && (
+                <p
+                  className="feedback feedback--error prediction-feedback"
+                  role="alert"
+                >
+                  {predictionErrors[game.id]}
+                </p>
+              )}
             </li>
           ))}
         </ul>
