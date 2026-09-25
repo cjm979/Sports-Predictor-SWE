@@ -193,8 +193,85 @@ h1 {
   flex-basis: 100%;
 }
 
+.games-panel {
+  display: grid;
+  gap: 20px;
+  margin-top: 32px;
+  padding-top: 32px;
+  border-top: 1px solid #dce3ee;
+}
+
+.games-panel h2 {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+}
+
+.section-label {
+  margin: 0;
+  color: #2563eb;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.games-message {
+  margin: 0;
+  color: #58647a;
+}
+
+.games-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.game-card {
+  padding: 18px;
+  border: 1px solid #dce3ee;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.game-meta,
+.team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.game-meta {
+  margin-bottom: 16px;
+  color: #58647a;
+  font-size: 0.85rem;
+}
+
+.team-row {
+  font-size: 1.05rem;
+}
+
+.team-row span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.game-location {
+  margin: 5px 0;
+  color: #7c879b;
+  font-size: 0.8rem;
+}
+
 @media (max-width: 520px) {
   .card {
     padding: 32px 24px;
+  }
+
+  .game-meta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
   }
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import LoginForm from "./LoginForm.jsx";
 import RegisterForm from "./RegisterForm.jsx";
+import UpcomingGames from "./UpcomingGames.jsx";
 
 
 const labels = {
@@ -87,20 +88,23 @@ function App() {
         )}
 
         {authChecked && user && (
-          <section className="account-panel">
-            <div>
-              <h2>Welcome, {user.username}</h2>
-              <p>{user.email}</p>
-            </div>
-            <button type="button" onClick={logout} disabled={loggingOut}>
-              {loggingOut ? "Logging out..." : "Log out"}
-            </button>
-            {logoutError && (
-              <p className="feedback feedback--error" role="alert">
-                {logoutError}
-              </p>
-            )}
-          </section>
+          <>
+            <section className="account-panel">
+              <div>
+                <h2>Welcome, {user.username}</h2>
+                <p>{user.email}</p>
+              </div>
+              <button type="button" onClick={logout} disabled={loggingOut}>
+                {loggingOut ? "Logging out..." : "Log out"}
+              </button>
+              {logoutError && (
+                <p className="feedback feedback--error" role="alert">
+                  {logoutError}
+                </p>
+              )}
+            </section>
+            <UpcomingGames />
+          </>
         )}
       </section>
     </main>
