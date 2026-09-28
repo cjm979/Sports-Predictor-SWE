@@ -194,7 +194,8 @@ h1 {
 }
 
 .games-panel,
-.history-panel {
+.history-panel,
+.stats-panel {
   display: grid;
   gap: 20px;
   margin-top: 32px;
@@ -203,7 +204,8 @@ h1 {
 }
 
 .games-panel h2,
-.history-panel h2 {
+.history-panel h2,
+.stats-panel h2 {
   margin: 4px 0 0;
   font-size: 1.5rem;
 }
@@ -220,6 +222,52 @@ h1 {
 .games-message {
   margin: 0;
   color: #58647a;
+}
+
+.team-select {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.team-select select {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #172033;
+  background: #ffffff;
+  font: inherit;
+}
+
+.team-select select:focus {
+  border-color: #2563eb;
+  outline: 3px solid rgb(37 99 235 / 15%);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.stats-grid div {
+  padding: 14px;
+  border: 1px solid #dce3ee;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.stats-grid dt {
+  color: #58647a;
+  font-size: 0.8rem;
+}
+
+.stats-grid dd {
+  margin: 6px 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 
 .history-list {
@@ -355,5 +403,9 @@ h1 {
     align-items: flex-start;
     flex-direction: column;
     gap: 4px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

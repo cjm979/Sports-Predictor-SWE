@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import LoginForm from "./LoginForm.jsx";
 import PredictionHistory from "./PredictionHistory.jsx";
 import RegisterForm from "./RegisterForm.jsx";
+import TeamStats from "./TeamStats.jsx";
 import UpcomingGames from "./UpcomingGames.jsx";
 
 
@@ -105,6 +106,7 @@ function App() {
                 </p>
               )}
             </section>
+            <TeamStats />
             <PredictionHistory refreshKey={historyRefresh} />
             <UpcomingGames
               onPredictionSubmitted={() => {
