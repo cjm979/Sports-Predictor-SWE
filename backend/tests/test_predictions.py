@@ -198,6 +198,7 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "id": 2,
             "game_id": second_game_id,
             "predicted_winner": "NE",
+            "outcome": "pending",
             "sport": "NFL",
             "week": 2,
             "home_team": "SEA",
@@ -210,6 +211,7 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "id": 1,
             "game_id": first_game_id,
             "predicted_winner": "SEA",
+            "outcome": "won",
             "sport": "NFL",
             "week": 1,
             "home_team": "SEA",
@@ -219,6 +221,30 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "away_score": 17,
         },
     ]
+
+
+@pytest.mark.parametrize(
+    ("home_score", "away_score", "predicted_winner", "outcome"),
+    [
+        (21, 17, "SEA", "won"),
+        (21, 17, "NE", "lost"),
+        (21, 21, "SEA", "tied"),
+        (None, None, "SEA", "pending"),
+    ],
+)
+def test_history_includes_prediction_outcome(
+    client, home_score, away_score, predicted_winner, outcome
+):
+    log_in(client)
+    game_id = add_game(home_score=home_score, away_score=away_score)
+    client.post(
+        "/api/predictions",
+        json={"game_id": game_id, "predicted_winner": predicted_winner},
+    )
+
+    prediction = client.get("/api/predictions").get_json()["predictions"][0]
+
+    assert prediction["outcome"] == outcome
 
 
 def test_history_requires_authentication(client):

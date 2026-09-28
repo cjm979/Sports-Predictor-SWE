@@ -24,6 +24,21 @@ def public_user(user):
     return {"id": user["id"], "username": user["username"], "email": user["email"]}
 
 
+def prediction_outcome(prediction):
+    if prediction["home_score"] is None or prediction["away_score"] is None:
+        return "pending"
+
+    if prediction["home_score"] == prediction["away_score"]:
+        return "tied"
+
+    winner = (
+        prediction["home_team"]
+        if prediction["home_score"] > prediction["away_score"]
+        else prediction["away_team"]
+    )
+    return "won" if prediction["predicted_winner"] == winner else "lost"
+
+
 @app.get("/api/health")
 def health():
     return jsonify(status="ok")
@@ -80,7 +95,13 @@ def prediction_history():
         (user_id,),
     ).fetchall()
 
-    return jsonify(predictions=[dict(prediction) for prediction in predictions])
+    history = []
+    for prediction in predictions:
+        item = dict(prediction)
+        item["outcome"] = prediction_outcome(item)
+        history.append(item)
+
+    return jsonify(predictions=history)
 
 
 @app.post("/api/predictions")

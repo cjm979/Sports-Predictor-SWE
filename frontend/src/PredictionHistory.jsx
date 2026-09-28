@@ -11,11 +11,14 @@ function formatStart(startsAt) {
 
 
 function gameStatus(prediction) {
-  if (prediction.home_score === null || prediction.away_score === null) {
+  const outcome =
+    prediction.outcome.charAt(0).toUpperCase() + prediction.outcome.slice(1);
+
+  if (prediction.outcome === "pending") {
     return "Pending";
   }
 
-  return `Final: ${prediction.away_team} ${prediction.away_score} – ${prediction.home_team} ${prediction.home_score}`;
+  return `${outcome} · Final: ${prediction.away_team} ${prediction.away_score} – ${prediction.home_team} ${prediction.home_score}`;
 }
 
 
