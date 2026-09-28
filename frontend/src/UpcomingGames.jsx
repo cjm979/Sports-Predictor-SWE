@@ -29,6 +29,8 @@ function UpcomingGames() {
   const [submittingGameId, setSubmittingGameId] = useState(null);
   const [predictions, setPredictions] = useState({});
   const [predictionErrors, setPredictionErrors] = useState({});
+  const [predictionsLoading, setPredictionsLoading] = useState(true);
+  const [predictionLoadError, setPredictionLoadError] = useState("");
 
   useEffect(() => {
     fetch("/api/games")
@@ -41,6 +43,28 @@ function UpcomingGames() {
       .then((data) => setGames(data.games))
       .catch(() => setError("Unable to load upcoming games"))
       .finally(() => setLoading(false));
+
+    fetch("/api/predictions")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Predictions request failed");
+        }
+        return response.json();
+      })
+      .then((data) => {
+        setPredictions(
+          Object.fromEntries(
+            data.predictions.map((prediction) => [
+              prediction.game_id,
+              prediction.predicted_winner,
+            ]),
+          ),
+        );
+      })
+      .catch(() => {
+        setPredictionLoadError("Unable to load saved predictions");
+      })
+      .finally(() => setPredictionsLoading(false));
   }, []);
 
   async function submitPrediction(gameId, team) {
@@ -86,6 +110,11 @@ function UpcomingGames() {
           {error}
         </p>
       )}
+      {predictionLoadError && (
+        <p className="feedback feedback--error" role="alert">
+          {predictionLoadError}. You can still view upcoming games.
+        </p>
+      )}
       {!loading && !error && games.length === 0 && (
         <p className="games-message">No upcoming games available.</p>
       )}
@@ -119,14 +148,14 @@ function UpcomingGames() {
                   <button
                     type="button"
                     onClick={() => submitPrediction(game.id, game.away_team)}
-                    disabled={submittingGameId !== null}
+                    disabled={submittingGameId !== null || predictionsLoading}
                   >
                     Pick {game.away_team}
                   </button>
                   <button
                     type="button"
                     onClick={() => submitPrediction(game.id, game.home_team)}
-                    disabled={submittingGameId !== null}
+                    disabled={submittingGameId !== null || predictionsLoading}
                   >
                     Pick {game.home_team}
                   </button>
