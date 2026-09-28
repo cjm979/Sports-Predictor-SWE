@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import LoginForm from "./LoginForm.jsx";
+import PredictionHistory from "./PredictionHistory.jsx";
 import RegisterForm from "./RegisterForm.jsx";
 import UpcomingGames from "./UpcomingGames.jsx";
 
@@ -18,6 +19,7 @@ function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   useEffect(() => {
     fetch("/api/health")
@@ -103,7 +105,12 @@ function App() {
                 </p>
               )}
             </section>
-            <UpcomingGames />
+            <PredictionHistory refreshKey={historyRefresh} />
+            <UpcomingGames
+              onPredictionSubmitted={() => {
+                setHistoryRefresh((current) => current + 1);
+              }}
+            />
           </>
         )}
       </section>

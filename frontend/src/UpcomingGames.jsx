@@ -22,7 +22,7 @@ function formatStart(startsAt) {
 }
 
 
-function UpcomingGames() {
+function UpcomingGames({ onPredictionSubmitted }) {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -87,6 +87,7 @@ function UpcomingGames() {
         ...current,
         [gameId]: data.prediction.predicted_winner,
       }));
+      onPredictionSubmitted();
     } catch (predictionError) {
       setPredictionErrors((current) => ({
         ...current,
