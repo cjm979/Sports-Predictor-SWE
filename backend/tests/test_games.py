@@ -96,6 +96,30 @@ def save_game(source_id, starts_at, week, home_odds, away_odds):
         database.commit()
 
 
+def save_completed_game(
+    source_id, home_team, away_team, home_score, away_score
+):
+    with app.app_context():
+        database = get_db()
+        database.execute(
+            """
+            INSERT INTO games (
+                source_id,
+                sport,
+                week,
+                home_team,
+                away_team,
+                starts_at,
+                home_score,
+                away_score
+            )
+            VALUES (?, 'NFL', 1, ?, ?, '2000-09-10T13:00:00-04:00', ?, ?)
+            """,
+            (source_id, home_team, away_team, home_score, away_score),
+        )
+        database.commit()
+
+
 def test_imports_2026_regular_season_games(games_database):
     write_games(
         games_database,
@@ -194,3 +218,50 @@ def test_lists_upcoming_games_in_start_time_order(games_database):
             },
         ]
     }
+
+
+def test_returns_team_statistics_from_completed_games(games_database):
+    save_completed_game("home-win", "SEA", "NE", 24, 17)
+    save_completed_game("away-loss", "SF", "SEA", 28, 21)
+    save_completed_game("away-win", "GB", "SEA", 10, 14)
+    save_completed_game("tie", "SEA", "LA", 20, 20)
+    save_game("upcoming", "2099-09-10T13:00:00-04:00", 2, -110, 100)
+
+    response = app.test_client().get("/api/teams/sea/stats")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "stats": {
+            "team": "SEA",
+            "games_played": 4,
+            "wins": 2,
+            "losses": 1,
+            "ties": 1,
+            "points_for": 79,
+            "points_against": 75,
+        }
+    }
+
+
+def test_returns_zero_statistics_for_team_without_completed_games(games_database):
+    save_game("upcoming", "2099-09-10T13:00:00-04:00", 1, -110, 100)
+
+    response = app.test_client().get("/api/teams/NE/stats")
+
+    assert response.status_code == 200
+    assert response.get_json()["stats"] == {
+        "team": "NE",
+        "games_played": 0,
+        "wins": 0,
+        "losses": 0,
+        "ties": 0,
+        "points_for": 0,
+        "points_against": 0,
+    }
+
+
+def test_returns_not_found_for_unknown_team(games_database):
+    response = app.test_client().get("/api/teams/UNKNOWN/stats")
+
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Team not found"}

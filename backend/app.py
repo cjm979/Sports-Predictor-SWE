@@ -66,6 +66,52 @@ def upcoming_games():
     return jsonify(games=[dict(game) for game in games])
 
 
+@app.get("/api/teams/<team>/stats")
+def team_statistics(team):
+    team = team.strip().upper()
+    games = get_db().execute(
+        """
+        SELECT home_team, away_team, home_score, away_score
+        FROM games
+        WHERE home_team = ? OR away_team = ?
+        """,
+        (team, team),
+    ).fetchall()
+
+    if not games:
+        return jsonify(error="Team not found"), 404
+
+    stats = {
+        "team": team,
+        "games_played": 0,
+        "wins": 0,
+        "losses": 0,
+        "ties": 0,
+        "points_for": 0,
+        "points_against": 0,
+    }
+
+    for game in games:
+        if game["home_score"] is None or game["away_score"] is None:
+            continue
+
+        is_home = game["home_team"] == team
+        team_score = game["home_score"] if is_home else game["away_score"]
+        opponent_score = game["away_score"] if is_home else game["home_score"]
+        stats["games_played"] += 1
+        stats["points_for"] += team_score
+        stats["points_against"] += opponent_score
+
+        if team_score > opponent_score:
+            stats["wins"] += 1
+        elif team_score < opponent_score:
+            stats["losses"] += 1
+        else:
+            stats["ties"] += 1
+
+    return jsonify(stats=stats)
+
+
 @app.get("/api/predictions")
 def prediction_history():
     user_id = session.get("user_id")
