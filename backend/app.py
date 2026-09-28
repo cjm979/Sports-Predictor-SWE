@@ -309,5 +309,49 @@ def current_user():
     return jsonify(user=public_user(user))
 
 
+@app.patch("/api/me")
+def update_current_user():
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    username = data.get("username")
+    email = data.get("email")
+
+    if not all(
+        isinstance(value, str) and value.strip() for value in (username, email)
+    ):
+        return jsonify(error="Username and email are required"), 400
+
+    username = username.strip()
+    email = email.strip()
+    database = get_db()
+
+    try:
+        cursor = database.execute(
+            "UPDATE users SET username = ?, email = ? WHERE id = ?",
+            (username, email, user_id),
+        )
+        database.commit()
+    except sqlite3.IntegrityError:
+        return jsonify(error="Username or email already exists"), 409
+
+    if cursor.rowcount == 0:
+        session.clear()
+        return jsonify(error="Authentication required"), 401
+
+    user = database.execute(
+        "SELECT * FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+
+    return jsonify(user=public_user(user))
+
+
 if __name__ == "__main__":
     app.run(debug=True)

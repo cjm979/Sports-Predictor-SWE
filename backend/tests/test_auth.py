@@ -92,6 +92,89 @@ def test_requires_authentication_for_current_user(client):
     assert response.get_json() == {"error": "Authentication required"}
 
 
+def test_updates_current_user_profile(client):
+    register_user(client)
+    client.post(
+        "/api/login",
+        json={"username": "sebastian", "password": "password"},
+    )
+
+    response = client.patch(
+        "/api/me",
+        json={"username": "seb", "email": "seb@example.com"},
+    )
+
+    expected_user = {
+        "user": {
+            "id": 1,
+            "username": "seb",
+            "email": "seb@example.com",
+        }
+    }
+    assert response.status_code == 200
+    assert response.get_json() == expected_user
+    assert client.get("/api/me").get_json() == expected_user
+
+
+@pytest.mark.parametrize("missing_field", ["username", "email"])
+def test_requires_profile_fields(client, missing_field):
+    register_user(client)
+    client.post(
+        "/api/login",
+        json={"username": "sebastian", "password": "password"},
+    )
+    profile = {"username": "seb", "email": "seb@example.com"}
+    profile.pop(missing_field)
+
+    response = client.patch("/api/me", json=profile)
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Username and email are required"}
+
+
+@pytest.mark.parametrize(
+    ("username", "email"),
+    [
+        ("other", "unique@example.com"),
+        ("unique", "other@example.com"),
+    ],
+)
+def test_rejects_duplicate_profile_username_or_email(client, username, email):
+    register_user(client)
+    client.post(
+        "/api/register",
+        json={
+            "username": "other",
+            "email": "other@example.com",
+            "password": "password",
+        },
+    )
+    client.post(
+        "/api/login",
+        json={"username": "sebastian", "password": "password"},
+    )
+
+    response = client.patch(
+        "/api/me",
+        json={"username": username, "email": email},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json() == {
+        "error": "Username or email already exists"
+    }
+
+
+def test_requires_authentication_for_profile_update(client):
+    response = client.patch(
+        "/api/me",
+        json={"username": "seb", "email": "seb@example.com"},
+    )
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
 def test_logout_clears_session(client):
     register_user(client)
     client.post(
