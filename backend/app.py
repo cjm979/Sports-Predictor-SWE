@@ -66,6 +66,28 @@ def upcoming_games():
     return jsonify(games=[dict(game) for game in games])
 
 
+@app.get("/api/games/results")
+def completed_game_results():
+    games = get_db().execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_score,
+            away_score
+        FROM games
+        WHERE home_score IS NOT NULL AND away_score IS NOT NULL
+        ORDER BY datetime(starts_at) DESC, id DESC
+        """
+    ).fetchall()
+
+    return jsonify(games=[dict(game) for game in games])
+
+
 @app.get("/api/teams/<team>/stats")
 def team_statistics(team):
     team = team.strip().upper()

@@ -97,7 +97,12 @@ def save_game(source_id, starts_at, week, home_odds, away_odds):
 
 
 def save_completed_game(
-    source_id, home_team, away_team, home_score, away_score
+    source_id,
+    home_team,
+    away_team,
+    home_score,
+    away_score,
+    starts_at="2000-09-10T13:00:00-04:00",
 ):
     with app.app_context():
         database = get_db()
@@ -113,9 +118,16 @@ def save_completed_game(
                 home_score,
                 away_score
             )
-            VALUES (?, 'NFL', 1, ?, ?, '2000-09-10T13:00:00-04:00', ?, ?)
+            VALUES (?, 'NFL', 1, ?, ?, ?, ?, ?)
             """,
-            (source_id, home_team, away_team, home_score, away_score),
+            (
+                source_id,
+                home_team,
+                away_team,
+                starts_at,
+                home_score,
+                away_score,
+            ),
         )
         database.commit()
 
@@ -218,6 +230,61 @@ def test_lists_upcoming_games_in_start_time_order(games_database):
             },
         ]
     }
+
+
+def test_lists_completed_game_results_newest_first(games_database):
+    save_completed_game(
+        "older",
+        "SEA",
+        "NE",
+        24,
+        17,
+        "2000-09-10T13:00:00-04:00",
+    )
+    save_completed_game(
+        "newer",
+        "SF",
+        "GB",
+        21,
+        20,
+        "2000-09-17T13:00:00-04:00",
+    )
+    save_game("unfinished", "2000-09-24T13:00:00-04:00", 3, -110, 100)
+
+    response = app.test_client().get("/api/games/results")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "games": [
+            {
+                "id": 2,
+                "sport": "NFL",
+                "week": 1,
+                "home_team": "SF",
+                "away_team": "GB",
+                "starts_at": "2000-09-17T13:00:00-04:00",
+                "home_score": 21,
+                "away_score": 20,
+            },
+            {
+                "id": 1,
+                "sport": "NFL",
+                "week": 1,
+                "home_team": "SEA",
+                "away_team": "NE",
+                "starts_at": "2000-09-10T13:00:00-04:00",
+                "home_score": 24,
+                "away_score": 17,
+            },
+        ]
+    }
+
+
+def test_returns_empty_completed_game_results(games_database):
+    response = app.test_client().get("/api/games/results")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"games": []}
 
 
 def test_returns_team_statistics_from_completed_games(games_database):
