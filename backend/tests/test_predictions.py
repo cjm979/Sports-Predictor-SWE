@@ -380,3 +380,73 @@ def test_history_returns_only_current_users_predictions(client):
 
     assert response.status_code == 200
     assert response.get_json() == {"predictions": []}
+
+
+def test_returns_prediction_performance_for_current_user(client):
+    log_in(client)
+    games = [
+        (add_game(source_id="won", home_score=21, away_score=17), "SEA"),
+        (add_game(source_id="lost", home_score=21, away_score=17), "NE"),
+        (add_game(source_id="tied", home_score=20, away_score=20), "SEA"),
+        (add_game(source_id="pending"), "SEA"),
+    ]
+
+    for game_id, predicted_winner in games:
+        client.post(
+            "/api/predictions",
+            json={
+                "game_id": game_id,
+                "predicted_winner": predicted_winner,
+            },
+        )
+
+    client.post("/api/logout")
+    log_in(client, username="other", email="other@example.com")
+    client.post(
+        "/api/predictions",
+        json={"game_id": games[0][0], "predicted_winner": "NE"},
+    )
+    client.post("/api/logout")
+    client.post(
+        "/api/login",
+        json={"username": "sebastian", "password": "password"},
+    )
+
+    response = client.get("/api/predictions/performance")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "performance": {
+            "total_predictions": 4,
+            "wins": 1,
+            "losses": 1,
+            "ties": 1,
+            "pending": 1,
+            "accuracy": 50.0,
+        }
+    }
+
+
+def test_returns_empty_prediction_performance(client):
+    log_in(client)
+
+    response = client.get("/api/predictions/performance")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "performance": {
+            "total_predictions": 0,
+            "wins": 0,
+            "losses": 0,
+            "ties": 0,
+            "pending": 0,
+            "accuracy": 0.0,
+        }
+    }
+
+
+def test_performance_requires_authentication(client):
+    response = client.get("/api/predictions/performance")
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}

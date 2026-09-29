@@ -172,6 +172,52 @@ def prediction_history():
     return jsonify(predictions=history)
 
 
+@app.get("/api/predictions/performance")
+def prediction_performance():
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    predictions = get_db().execute(
+        """
+        SELECT
+            predictions.predicted_winner,
+            games.home_team,
+            games.away_team,
+            games.home_score,
+            games.away_score
+        FROM predictions
+        JOIN games ON games.id = predictions.game_id
+        WHERE predictions.user_id = ?
+        """,
+        (user_id,),
+    ).fetchall()
+
+    outcomes = {"won": 0, "lost": 0, "tied": 0, "pending": 0}
+
+    for prediction in predictions:
+        outcomes[prediction_outcome(prediction)] += 1
+
+    decided_predictions = outcomes["won"] + outcomes["lost"]
+    accuracy = (
+        round(outcomes["won"] / decided_predictions * 100, 1)
+        if decided_predictions
+        else 0.0
+    )
+
+    return jsonify(
+        performance={
+            "total_predictions": len(predictions),
+            "wins": outcomes["won"],
+            "losses": outcomes["lost"],
+            "ties": outcomes["tied"],
+            "pending": outcomes["pending"],
+            "accuracy": accuracy,
+        }
+    )
+
+
 @app.post("/api/predictions")
 def submit_prediction():
     user_id = session.get("user_id")
