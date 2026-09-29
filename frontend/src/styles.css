@@ -189,8 +189,65 @@ h1 {
   background: #f3f6fb;
 }
 
+.account-actions,
+.profile-actions {
+  display: flex;
+  gap: 10px;
+}
+
 .account-panel .feedback {
   flex-basis: 100%;
+}
+
+.profile-form {
+  display: grid;
+  flex-basis: 100%;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #dce3ee;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.profile-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.profile-form label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.profile-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #172033;
+  background: #ffffff;
+  font: inherit;
+}
+
+.profile-form input:focus {
+  border-color: #2563eb;
+  outline: 3px solid rgb(37 99 235 / 15%);
+}
+
+.profile-actions {
+  justify-content: flex-end;
+}
+
+.account-panel .profile-save {
+  border-color: #2563eb;
+  color: #ffffff;
+  background: #2563eb;
+}
+
+.account-panel .profile-save:hover:not(:disabled) {
+  background: #1d4ed8;
 }
 
 .games-panel,
@@ -407,5 +464,19 @@ h1 {
 
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .account-actions,
+  .profile-fields {
+    width: 100%;
+  }
+
+  .account-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-fields {
+    grid-template-columns: 1fr;
   }
 }

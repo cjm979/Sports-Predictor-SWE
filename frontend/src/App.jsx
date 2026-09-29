@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import LoginForm from "./LoginForm.jsx";
 import PredictionHistory from "./PredictionHistory.jsx";
+import ProfileForm from "./ProfileForm.jsx";
 import RegisterForm from "./RegisterForm.jsx";
 import TeamStats from "./TeamStats.jsx";
 import UpcomingGames from "./UpcomingGames.jsx";
@@ -20,6 +21,7 @@ function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [editingProfile, setEditingProfile] = useState(false);
   const [historyRefresh, setHistoryRefresh] = useState(0);
 
   useEffect(() => {
@@ -97,13 +99,32 @@ function App() {
                 <h2>Welcome, {user.username}</h2>
                 <p>{user.email}</p>
               </div>
-              <button type="button" onClick={logout} disabled={loggingOut}>
-                {loggingOut ? "Logging out..." : "Log out"}
-              </button>
+              <div className="account-actions">
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile(true)}
+                  disabled={editingProfile || loggingOut}
+                >
+                  Edit profile
+                </button>
+                <button type="button" onClick={logout} disabled={loggingOut}>
+                  {loggingOut ? "Logging out..." : "Log out"}
+                </button>
+              </div>
               {logoutError && (
                 <p className="feedback feedback--error" role="alert">
                   {logoutError}
                 </p>
+              )}
+              {editingProfile && (
+                <ProfileForm
+                  user={user}
+                  onCancel={() => setEditingProfile(false)}
+                  onSaved={(updatedUser) => {
+                    setUser(updatedUser);
+                    setEditingProfile(false);
+                  }}
+                />
               )}
             </section>
             <TeamStats />
