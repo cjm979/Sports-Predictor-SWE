@@ -170,6 +170,118 @@ def test_prevents_duplicate_prediction(client):
     }
 
 
+def test_updates_prediction(client):
+    log_in(client)
+    game_id = add_game()
+    client.post(
+        "/api/predictions",
+        json={"game_id": game_id, "predicted_winner": "SEA"},
+    )
+
+    response = client.patch(
+        "/api/predictions/1",
+        json={"predicted_winner": "ne"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "prediction": {
+            "id": 1,
+            "game_id": game_id,
+            "predicted_winner": "NE",
+        }
+    }
+
+    with app.app_context():
+        saved_winner = get_db().execute(
+            "SELECT predicted_winner FROM predictions WHERE id = 1"
+        ).fetchone()["predicted_winner"]
+
+    assert saved_winner == "NE"
+
+
+def test_update_requires_authentication(client):
+    response = client.patch(
+        "/api/predictions/1",
+        json={"predicted_winner": "NE"},
+    )
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_update_requires_predicted_winner(client):
+    log_in(client)
+
+    response = client.patch("/api/predictions/1", json={})
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Predicted winner is required"}
+
+
+def test_update_rejects_invalid_team(client):
+    log_in(client)
+    game_id = add_game()
+    client.post(
+        "/api/predictions",
+        json={"game_id": game_id, "predicted_winner": "SEA"},
+    )
+
+    response = client.patch(
+        "/api/predictions/1",
+        json={"predicted_winner": "BUF"},
+    )
+
+    assert response.status_code == 400
+    assert response.get_json() == {
+        "error": "Predicted winner must be a team in the game"
+    }
+
+
+def test_update_rejects_prediction_after_game_starts(client):
+    log_in(client)
+    game_id = add_game()
+    client.post(
+        "/api/predictions",
+        json={"game_id": game_id, "predicted_winner": "SEA"},
+    )
+
+    with app.app_context():
+        database = get_db()
+        database.execute(
+            "UPDATE games SET starts_at = ? WHERE id = ?",
+            ("2000-09-10T13:00:00-04:00", game_id),
+        )
+        database.commit()
+
+    response = client.patch(
+        "/api/predictions/1",
+        json={"predicted_winner": "NE"},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Game has already started"}
+
+
+def test_update_returns_not_found_for_another_users_prediction(client):
+    log_in(client)
+    game_id = add_game()
+    client.post(
+        "/api/predictions",
+        json={"game_id": game_id, "predicted_winner": "SEA"},
+    )
+    client.post("/api/logout")
+    log_in(client, username="other", email="other@example.com")
+
+    response = client.patch(
+        "/api/predictions/1",
+        json={"predicted_winner": "NE"},
+    )
+
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Prediction not found"}
+
+
 def test_lists_predictions_with_game_details_newest_first(client):
     log_in(client)
     first_game_id = add_game(home_score=21, away_score=17)

@@ -214,6 +214,70 @@ def submit_prediction():
     )
 
 
+@app.patch("/api/predictions/<int:prediction_id>")
+def update_prediction(prediction_id):
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    predicted_winner = data.get("predicted_winner")
+
+    if not isinstance(predicted_winner, str) or not predicted_winner.strip():
+        return jsonify(error="Predicted winner is required"), 400
+
+    database = get_db()
+    prediction = database.execute(
+        """
+        SELECT
+            predictions.id,
+            predictions.game_id,
+            games.home_team,
+            games.away_team,
+            games.starts_at
+        FROM predictions
+        JOIN games ON games.id = predictions.game_id
+        WHERE predictions.id = ? AND predictions.user_id = ?
+        """,
+        (prediction_id, user_id),
+    ).fetchone()
+
+    if prediction is None:
+        return jsonify(error="Prediction not found"), 404
+
+    predicted_winner = predicted_winner.strip().upper()
+
+    if predicted_winner not in (
+        prediction["home_team"],
+        prediction["away_team"],
+    ):
+        return jsonify(error="Predicted winner must be a team in the game"), 400
+
+    if datetime.fromisoformat(prediction["starts_at"]) <= datetime.now(
+        timezone.utc
+    ):
+        return jsonify(error="Game has already started"), 409
+
+    database.execute(
+        "UPDATE predictions SET predicted_winner = ? WHERE id = ?",
+        (predicted_winner, prediction_id),
+    )
+    database.commit()
+
+    return jsonify(
+        prediction={
+            "id": prediction_id,
+            "game_id": prediction["game_id"],
+            "predicted_winner": predicted_winner,
+        }
+    )
+
+
 @app.post("/api/register")
 def register():
     data = request.get_json(silent=True)
