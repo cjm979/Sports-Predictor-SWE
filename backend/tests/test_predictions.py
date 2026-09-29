@@ -335,6 +335,7 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "predicted_winner": "NE",
             "selected_odds": 100.0,
             "outcome": "pending",
+            "payout": None,
             "sport": "NFL",
             "week": 2,
             "home_team": "SEA",
@@ -349,6 +350,7 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "predicted_winner": "SEA",
             "selected_odds": -110.0,
             "outcome": "won",
+            "payout": 90.91,
             "sport": "NFL",
             "week": 1,
             "home_team": "SEA",
@@ -361,19 +363,41 @@ def test_lists_predictions_with_game_details_newest_first(client):
 
 
 @pytest.mark.parametrize(
-    ("home_score", "away_score", "predicted_winner", "outcome"),
+    (
+        "home_score",
+        "away_score",
+        "predicted_winner",
+        "home_odds",
+        "away_odds",
+        "outcome",
+        "payout",
+    ),
     [
-        (21, 17, "SEA", "won"),
-        (21, 17, "NE", "lost"),
-        (21, 21, "SEA", "tied"),
-        (None, None, "SEA", "pending"),
+        (21, 17, "SEA", -110, 100, "won", 90.91),
+        (17, 21, "NE", -110, 150, "won", 150.0),
+        (21, 17, "NE", -110, 100, "lost", 0.0),
+        (21, 21, "SEA", -110, 100, "tied", 0.0),
+        (None, None, "SEA", -110, 100, "pending", None),
+        (21, 17, "SEA", None, 100, "won", None),
     ],
 )
-def test_history_includes_prediction_outcome(
-    client, home_score, away_score, predicted_winner, outcome
+def test_history_includes_prediction_outcome_and_payout(
+    client,
+    home_score,
+    away_score,
+    predicted_winner,
+    home_odds,
+    away_odds,
+    outcome,
+    payout,
 ):
     log_in(client)
-    game_id = add_game(home_score=home_score, away_score=away_score)
+    game_id = add_game(
+        home_score=home_score,
+        away_score=away_score,
+        home_odds=home_odds,
+        away_odds=away_odds,
+    )
     client.post(
         "/api/predictions",
         json={"game_id": game_id, "predicted_winner": predicted_winner},
@@ -382,6 +406,7 @@ def test_history_includes_prediction_outcome(
     prediction = client.get("/api/predictions").get_json()["predictions"][0]
 
     assert prediction["outcome"] == outcome
+    assert prediction["payout"] == payout
 
 
 def test_history_requires_authentication(client):

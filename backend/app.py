@@ -39,6 +39,19 @@ def prediction_outcome(prediction):
     return "won" if prediction["predicted_winner"] == winner else "lost"
 
 
+def prediction_payout(outcome, odds):
+    if outcome == "pending" or odds is None or odds == 0:
+        return None
+
+    if outcome != "won":
+        return 0.0
+
+    if odds > 0:
+        return round(float(odds), 2)
+
+    return round(10000 / abs(odds), 2)
+
+
 @app.get("/api/health")
 def health():
     return jsonify(status="ok")
@@ -167,7 +180,9 @@ def prediction_history():
     history = []
     for prediction in predictions:
         item = dict(prediction)
-        item["outcome"] = prediction_outcome(item)
+        outcome = prediction_outcome(item)
+        item["outcome"] = outcome
+        item["payout"] = prediction_payout(outcome, item["selected_odds"])
         history.append(item)
 
     return jsonify(predictions=history)
