@@ -31,6 +31,15 @@ def init_db():
     with current_app.open_resource("schema.sql") as schema:
         database.executescript(schema.read().decode("utf-8"))
 
+    prediction_columns = {
+        column["name"]
+        for column in database.execute("PRAGMA table_info(predictions)").fetchall()
+    }
+
+    if "selected_odds" not in prediction_columns:
+        database.execute("ALTER TABLE predictions ADD COLUMN selected_odds REAL")
+        database.commit()
+
 
 @click.command("init-db")
 @with_appcontext

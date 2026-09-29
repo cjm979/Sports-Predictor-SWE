@@ -42,6 +42,8 @@ def add_game(
     source_id="future",
     starts_at="2099-09-10T13:00:00-04:00",
     week=1,
+    home_odds=-110,
+    away_odds=100,
     home_score=None,
     away_score=None,
 ):
@@ -56,12 +58,22 @@ def add_game(
                 home_team,
                 away_team,
                 starts_at,
+                home_odds,
+                away_odds,
                 home_score,
                 away_score
             )
-            VALUES (?, 'NFL', ?, 'SEA', 'NE', ?, ?, ?)
+            VALUES (?, 'NFL', ?, 'SEA', 'NE', ?, ?, ?, ?, ?)
             """,
-            (source_id, week, starts_at, home_score, away_score),
+            (
+                source_id,
+                week,
+                starts_at,
+                home_odds,
+                away_odds,
+                home_score,
+                away_score,
+            ),
         )
         database.commit()
         return cursor.lastrowid
@@ -87,13 +99,17 @@ def test_submits_prediction(client):
 
     with app.app_context():
         prediction = get_db().execute(
-            "SELECT user_id, game_id, predicted_winner FROM predictions"
+            """
+            SELECT user_id, game_id, predicted_winner, selected_odds
+            FROM predictions
+            """
         ).fetchone()
 
     assert dict(prediction) == {
         "user_id": 1,
         "game_id": game_id,
         "predicted_winner": "SEA",
+        "selected_odds": -110.0,
     }
 
 
@@ -193,11 +209,18 @@ def test_updates_prediction(client):
     }
 
     with app.app_context():
-        saved_winner = get_db().execute(
-            "SELECT predicted_winner FROM predictions WHERE id = 1"
-        ).fetchone()["predicted_winner"]
+        saved_prediction = get_db().execute(
+            """
+            SELECT predicted_winner, selected_odds
+            FROM predictions
+            WHERE id = 1
+            """
+        ).fetchone()
 
-    assert saved_winner == "NE"
+    assert dict(saved_prediction) == {
+        "predicted_winner": "NE",
+        "selected_odds": 100.0,
+    }
 
 
 def test_update_requires_authentication(client):
@@ -310,6 +333,7 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "id": 2,
             "game_id": second_game_id,
             "predicted_winner": "NE",
+            "selected_odds": 100.0,
             "outcome": "pending",
             "sport": "NFL",
             "week": 2,
@@ -323,6 +347,7 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "id": 1,
             "game_id": first_game_id,
             "predicted_winner": "SEA",
+            "selected_odds": -110.0,
             "outcome": "won",
             "sport": "NFL",
             "week": 1,

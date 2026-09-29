@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS predictions (
     user_id INTEGER NOT NULL,
     game_id INTEGER NOT NULL,
     predicted_winner TEXT NOT NULL,
+    selected_odds REAL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (user_id, game_id),
     FOREIGN KEY (user_id) REFERENCES users (id),

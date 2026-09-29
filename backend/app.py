@@ -147,6 +147,7 @@ def prediction_history():
             predictions.id,
             predictions.game_id,
             predictions.predicted_winner,
+            predictions.selected_odds,
             predictions.created_at AS submitted_at,
             games.sport,
             games.week,
@@ -243,7 +244,17 @@ def submit_prediction():
 
     database = get_db()
     game = database.execute(
-        "SELECT id, home_team, away_team, starts_at FROM games WHERE id = ?",
+        """
+        SELECT
+            id,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds
+        FROM games
+        WHERE id = ?
+        """,
         (game_id,),
     ).fetchone()
 
@@ -258,13 +269,24 @@ def submit_prediction():
     if datetime.fromisoformat(game["starts_at"]) <= datetime.now(timezone.utc):
         return jsonify(error="Game has already started"), 409
 
+    selected_odds = (
+        game["home_odds"]
+        if predicted_winner == game["home_team"]
+        else game["away_odds"]
+    )
+
     try:
         cursor = database.execute(
             """
-            INSERT INTO predictions (user_id, game_id, predicted_winner)
-            VALUES (?, ?, ?)
+            INSERT INTO predictions (
+                user_id,
+                game_id,
+                predicted_winner,
+                selected_odds
+            )
+            VALUES (?, ?, ?, ?)
             """,
-            (user_id, game_id, predicted_winner),
+            (user_id, game_id, predicted_winner, selected_odds),
         )
         database.commit()
     except sqlite3.IntegrityError:
@@ -307,7 +329,9 @@ def update_prediction(prediction_id):
             predictions.game_id,
             games.home_team,
             games.away_team,
-            games.starts_at
+            games.starts_at,
+            games.home_odds,
+            games.away_odds
         FROM predictions
         JOIN games ON games.id = predictions.game_id
         WHERE predictions.id = ? AND predictions.user_id = ?
@@ -331,9 +355,19 @@ def update_prediction(prediction_id):
     ):
         return jsonify(error="Game has already started"), 409
 
+    selected_odds = (
+        prediction["home_odds"]
+        if predicted_winner == prediction["home_team"]
+        else prediction["away_odds"]
+    )
+
     database.execute(
-        "UPDATE predictions SET predicted_winner = ? WHERE id = ?",
-        (predicted_winner, prediction_id),
+        """
+        UPDATE predictions
+        SET predicted_winner = ?, selected_odds = ?
+        WHERE id = ?
+        """,
+        (predicted_winner, selected_odds, prediction_id),
     )
     database.commit()
 
