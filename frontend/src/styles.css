@@ -304,6 +304,36 @@ select {
   white-space: nowrap;
 }
 
+.picks-table {
+  min-width: 900px;
+}
+
+.picks-table time {
+  white-space: nowrap;
+}
+
+.result {
+  white-space: nowrap;
+}
+
+.result--won {
+  color: #166534;
+}
+
+.result--lost {
+  color: #991b1b;
+}
+
+.result--pending,
+.result--tied {
+  color: #58647a;
+}
+
+.payout-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .page {
   min-height: 100vh;
   display: grid;
