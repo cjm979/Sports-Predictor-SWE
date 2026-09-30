@@ -99,11 +99,12 @@ function UpcomingGames({ onPredictionSubmitted }) {
   }
 
   return (
-    <section className="games-panel">
-      <div>
+    <section className="content-page games-page">
+      <header className="page-heading">
         <p className="section-label">NFL schedule</p>
-        <h2>Upcoming games</h2>
-      </div>
+        <h1>Games</h1>
+        <p>Choose the team you expect to win each upcoming game.</p>
+      </header>
 
       {loading && <p className="games-message">Loading games...</p>}
       {error && (
@@ -121,63 +122,70 @@ function UpcomingGames({ onPredictionSubmitted }) {
       )}
 
       {!loading && !error && games.length > 0 && (
-        <ul className="games-list">
-          {games.map((game) => (
-            <li className="game-card" key={game.id}>
-              <div className="game-meta">
-                <span>Week {game.week}</span>
-                <time dateTime={game.starts_at}>{formatStart(game.starts_at)}</time>
-              </div>
-              <div className="team-row">
-                <strong>{game.away_team}</strong>
-                <span>{formatOdds(game.away_odds)}</span>
-              </div>
-              <p className="game-location">at</p>
-              <div className="team-row">
-                <strong>{game.home_team}</strong>
-                <span>{formatOdds(game.home_odds)}</span>
-              </div>
-              {predictions[game.id] ? (
-                <p
-                  className="feedback feedback--success prediction-feedback"
-                  aria-live="polite"
-                >
-                  Prediction submitted: {predictions[game.id]}
-                </p>
-              ) : (
-                <div className="prediction-actions">
-                  <button
-                    type="button"
-                    onClick={() => submitPrediction(game.id, game.away_team)}
-                    disabled={submittingGameId !== null || predictionsLoading}
-                  >
-                    Pick {game.away_team}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => submitPrediction(game.id, game.home_team)}
-                    disabled={submittingGameId !== null || predictionsLoading}
-                  >
-                    Pick {game.home_team}
-                  </button>
-                </div>
-              )}
-              {submittingGameId === game.id && (
-                <p className="prediction-status" aria-live="polite">
-                  Saving prediction...
-                </p>
-              )}
-              {predictionErrors[game.id] && (
-                <p
-                  className="feedback feedback--error prediction-feedback"
-                  role="alert"
-                >
-                  {predictionErrors[game.id]}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="table-wrap">
+          <table className="data-table games-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Matchup</th>
+                <th scope="col">Away odds</th>
+                <th scope="col">Home odds</th>
+                <th scope="col">Pick</th>
+              </tr>
+            </thead>
+            <tbody>
+              {games.map((game) => (
+                <tr key={game.id}>
+                  <td>
+                    <time dateTime={game.starts_at}>{formatStart(game.starts_at)}</time>
+                    <span className="table-note">Week {game.week}</span>
+                  </td>
+                  <td className="matchup-cell">
+                    <strong>{game.away_team}</strong>
+                    <span> at </span>
+                    <strong>{game.home_team}</strong>
+                  </td>
+                  <td className="odds-cell">{formatOdds(game.away_odds)}</td>
+                  <td className="odds-cell">{formatOdds(game.home_odds)}</td>
+                  <td className="pick-cell">
+                    {predictions[game.id] ? (
+                      <span className="saved-pick" aria-live="polite">
+                        {predictions[game.id]} selected
+                      </span>
+                    ) : (
+                      <div className="table-actions">
+                        <button
+                          type="button"
+                          onClick={() => submitPrediction(game.id, game.away_team)}
+                          disabled={submittingGameId !== null || predictionsLoading}
+                        >
+                          {game.away_team}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => submitPrediction(game.id, game.home_team)}
+                          disabled={submittingGameId !== null || predictionsLoading}
+                        >
+                          {game.home_team}
+                        </button>
+                      </div>
+                    )}
+                    {submittingGameId === game.id && (
+                      <span className="table-note" aria-live="polite">
+                        Saving...
+                      </span>
+                    )}
+                    {predictionErrors[game.id] && (
+                      <span className="table-error" role="alert">
+                        {predictionErrors[game.id]}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
