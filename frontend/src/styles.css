@@ -16,6 +16,100 @@ body {
   min-height: 100vh;
 }
 
+button,
+input,
+select {
+  font: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  background: #ffffff;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  min-height: 68px;
+  padding: 0 max(24px, calc((100vw - 1120px) / 2));
+  border-bottom: 1px solid #dce3ee;
+}
+
+.site-header nav {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 4px;
+}
+
+.brand-button,
+.nav-link {
+  border: 0;
+  color: #172033;
+  background: transparent;
+  cursor: pointer;
+}
+
+.brand-button {
+  padding: 10px 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.nav-link {
+  position: relative;
+  padding: 0 12px;
+  color: #58647a;
+}
+
+.nav-link:hover,
+.nav-link--active {
+  color: #1d4ed8;
+}
+
+.nav-link--active::after {
+  position: absolute;
+  right: 12px;
+  bottom: 14px;
+  left: 12px;
+  height: 2px;
+  background: #2563eb;
+  content: "";
+}
+
+.site-main {
+  width: min(calc(100% - 48px), 1120px);
+  margin: 0 auto;
+  padding: 42px 0 64px;
+}
+
+.page-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.page-panel h1 {
+  margin-top: 6px;
+  font-size: 2rem;
+}
+
+.dashboard-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.dashboard-panel p {
+  margin: 0;
+}
+
+.dashboard-welcome {
+  color: #58647a;
+  font-size: 1.05rem;
+}
+
 .page {
   min-height: 100vh;
   display: grid;
@@ -445,6 +539,35 @@ h1 {
 }
 
 @media (max-width: 520px) {
+  .site-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 20px 0;
+  }
+
+  .site-header nav {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .nav-link {
+    min-height: 48px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .nav-link--active::after {
+    right: 10px;
+    bottom: 8px;
+    left: 10px;
+  }
+
+  .site-main {
+    width: min(calc(100% - 32px), 1120px);
+    padding-top: 30px;
+  }
+
   .card {
     padding: 32px 24px;
   }

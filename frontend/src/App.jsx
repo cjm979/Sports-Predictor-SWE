@@ -14,6 +14,14 @@ const labels = {
   unavailable: "Backend unavailable",
 };
 
+const pages = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "games", label: "Games" },
+  { id: "picks", label: "My Picks" },
+  { id: "stats", label: "Team Stats" },
+  { id: "profile", label: "Profile" },
+];
+
 
 function App() {
   const [backendStatus, setBackendStatus] = useState("checking");
@@ -23,6 +31,7 @@ function App() {
   const [logoutError, setLogoutError] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
   const [historyRefresh, setHistoryRefresh] = useState(0);
+  const [activePage, setActivePage] = useState("dashboard");
 
   useEffect(() => {
     fetch("/api/health")
@@ -64,6 +73,7 @@ function App() {
       }
 
       setUser(null);
+      setActivePage("dashboard");
     } catch {
       setLogoutError("Unable to log out");
     } finally {
@@ -71,73 +81,128 @@ function App() {
     }
   }
 
-  return (
-    <main className="page">
-      <section className="card">
-        <p className="eyebrow">Sports Predictor</p>
-        <h1>Make your picks. Track your results.</h1>
-        <p className="intro">
-          Browse upcoming games, submit predictions, and review your history.
-        </p>
+  if (!authChecked) {
+    return (
+      <main className="page">
+        <section className="card">
+          <p className="eyebrow">Sports Predictor</p>
+          <p className="auth-loading">Checking session...</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="page">
+        <section className="card">
+          <p className="eyebrow">Sports Predictor</p>
+          <h1>Make your picks. Track your results.</h1>
+          <p className="intro">
+            Browse upcoming games, submit predictions, and review your history.
+          </p>
+          <p className={`status status--${backendStatus}`}>
+            <span aria-hidden="true" />
+            {labels[backendStatus]}
+          </p>
+          <LoginForm onLogin={setUser} />
+          <RegisterForm />
+        </section>
+      </main>
+    );
+  }
+
+  let pageContent;
+
+  if (activePage === "games") {
+    pageContent = (
+      <UpcomingGames
+        onPredictionSubmitted={() => {
+          setHistoryRefresh((current) => current + 1);
+        }}
+      />
+    );
+  } else if (activePage === "picks") {
+    pageContent = <PredictionHistory refreshKey={historyRefresh} />;
+  } else if (activePage === "stats") {
+    pageContent = <TeamStats />;
+  } else if (activePage === "profile") {
+    pageContent = (
+      <section className="account-panel page-panel">
+        <div>
+          <p className="section-label">Account</p>
+          <h1>Profile</h1>
+          <p>{user.email}</p>
+        </div>
+        <div className="account-actions">
+          <button
+            type="button"
+            onClick={() => setEditingProfile(true)}
+            disabled={editingProfile || loggingOut}
+          >
+            Edit profile
+          </button>
+          <button type="button" onClick={logout} disabled={loggingOut}>
+            {loggingOut ? "Logging out..." : "Log out"}
+          </button>
+        </div>
+        {logoutError && (
+          <p className="feedback feedback--error" role="alert">
+            {logoutError}
+          </p>
+        )}
+        {editingProfile && (
+          <ProfileForm
+            user={user}
+            onCancel={() => setEditingProfile(false)}
+            onSaved={(updatedUser) => {
+              setUser(updatedUser);
+              setEditingProfile(false);
+            }}
+          />
+        )}
+      </section>
+    );
+  } else {
+    pageContent = (
+      <section className="dashboard-panel page-panel">
+        <p className="section-label">Overview</p>
+        <h1>Dashboard</h1>
+        <p className="dashboard-welcome">Welcome back, {user.username}.</p>
         <p className={`status status--${backendStatus}`}>
           <span aria-hidden="true" />
           {labels[backendStatus]}
         </p>
-        {!authChecked && <p className="auth-loading">Checking session...</p>}
-
-        {authChecked && !user && (
-          <>
-            <LoginForm onLogin={setUser} />
-            <RegisterForm />
-          </>
-        )}
-
-        {authChecked && user && (
-          <>
-            <section className="account-panel">
-              <div>
-                <h2>Welcome, {user.username}</h2>
-                <p>{user.email}</p>
-              </div>
-              <div className="account-actions">
-                <button
-                  type="button"
-                  onClick={() => setEditingProfile(true)}
-                  disabled={editingProfile || loggingOut}
-                >
-                  Edit profile
-                </button>
-                <button type="button" onClick={logout} disabled={loggingOut}>
-                  {loggingOut ? "Logging out..." : "Log out"}
-                </button>
-              </div>
-              {logoutError && (
-                <p className="feedback feedback--error" role="alert">
-                  {logoutError}
-                </p>
-              )}
-              {editingProfile && (
-                <ProfileForm
-                  user={user}
-                  onCancel={() => setEditingProfile(false)}
-                  onSaved={(updatedUser) => {
-                    setUser(updatedUser);
-                    setEditingProfile(false);
-                  }}
-                />
-              )}
-            </section>
-            <TeamStats />
-            <PredictionHistory refreshKey={historyRefresh} />
-            <UpcomingGames
-              onPredictionSubmitted={() => {
-                setHistoryRefresh((current) => current + 1);
-              }}
-            />
-          </>
-        )}
       </section>
-    </main>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="site-header">
+        <button
+          className="brand-button"
+          type="button"
+          onClick={() => setActivePage("dashboard")}
+        >
+          Sports Predictor
+        </button>
+        <nav aria-label="Primary navigation">
+          {pages.map((page) => (
+            <button
+              className={activePage === page.id ? "nav-link nav-link--active" : "nav-link"}
+              type="button"
+              key={page.id}
+              onClick={() => setActivePage(page.id)}
+              aria-current={activePage === page.id ? "page" : undefined}
+            >
+              {page.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main className="site-main">{pageContent}</main>
+    </div>
   );
 }
 
