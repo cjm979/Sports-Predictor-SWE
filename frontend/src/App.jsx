@@ -83,12 +83,12 @@ function App() {
 
   if (!authChecked) {
     return (
-      <main className="page">
-        <section className="card">
-          <p className="eyebrow">Sports Predictor</p>
-          <p className="auth-loading">Checking session...</p>
-        </section>
-      </main>
+      <div className="auth-page">
+        <header className="auth-header">Sports Predictor</header>
+        <main className="auth-main">
+          <p className="loading-message">Checking session...</p>
+        </main>
+      </div>
     );
   }
 
