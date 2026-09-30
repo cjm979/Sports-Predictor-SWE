@@ -53,8 +53,8 @@ function RegisterForm() {
   return (
     <form className="auth-form" onSubmit={submitForm}>
       <div>
-        <h2>Create an account</h2>
-        <p>Start saving your predictions and results.</p>
+        <h1>Create account</h1>
+        <p>Set up an account to save your predictions.</p>
       </div>
 
       <label>

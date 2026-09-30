@@ -46,8 +46,8 @@ function LoginForm({ onLogin }) {
   return (
     <form className="auth-form" onSubmit={submitForm}>
       <div>
-        <h2>Log in</h2>
-        <p>Continue tracking your predictions.</p>
+        <h1>Sign in</h1>
+        <p>Enter your account details to continue.</p>
       </div>
 
       <label>
@@ -74,7 +74,7 @@ function LoginForm({ onLogin }) {
       </label>
 
       <button type="submit" disabled={submitting}>
-        {submitting ? "Logging in..." : "Log in"}
+        {submitting ? "Signing in..." : "Sign in"}
       </button>
 
       {error && (

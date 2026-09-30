@@ -32,6 +32,7 @@ function App() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [activePage, setActivePage] = useState("dashboard");
+  const [authMode, setAuthMode] = useState("login");
 
   useEffect(() => {
     fetch("/api/health")
@@ -94,21 +95,38 @@ function App() {
 
   if (!user) {
     return (
-      <main className="page">
-        <section className="card">
-          <p className="eyebrow">Sports Predictor</p>
-          <h1>Make your picks. Track your results.</h1>
-          <p className="intro">
-            Browse upcoming games, submit predictions, and review your history.
-          </p>
-          <p className={`status status--${backendStatus}`}>
+      <div className="auth-page">
+        <header className="auth-header">Sports Predictor</header>
+        <main className="auth-main">
+          <section className="auth-panel">
+            <div className="auth-tabs" aria-label="Account access">
+              <button
+                className={authMode === "login" ? "auth-tab auth-tab--active" : "auth-tab"}
+                type="button"
+                onClick={() => setAuthMode("login")}
+              >
+                Sign in
+              </button>
+              <button
+                className={authMode === "register" ? "auth-tab auth-tab--active" : "auth-tab"}
+                type="button"
+                onClick={() => setAuthMode("register")}
+              >
+                Create account
+              </button>
+            </div>
+            {authMode === "login" ? (
+              <LoginForm onLogin={setUser} />
+            ) : (
+              <RegisterForm />
+            )}
+          </section>
+          <p className={`auth-backend status status--${backendStatus}`}>
             <span aria-hidden="true" />
             {labels[backendStatus]}
           </p>
-          <LoginForm onLogin={setUser} />
-          <RegisterForm />
-        </section>
-      </main>
+        </main>
+      </div>
     );
   }
 
