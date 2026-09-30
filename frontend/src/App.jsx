@@ -29,7 +29,6 @@ function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const [editingProfile, setEditingProfile] = useState(false);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [activePage, setActivePage] = useState("dashboard");
   const [authMode, setAuthMode] = useState("login");
@@ -146,38 +145,26 @@ function App() {
     pageContent = <TeamStats />;
   } else if (activePage === "profile") {
     pageContent = (
-      <section className="account-panel page-panel">
-        <div>
+      <section className="content-page profile-page">
+        <header className="page-heading">
           <p className="section-label">Account</p>
           <h1>Profile</h1>
-          <p>{user.email}</p>
-        </div>
-        <div className="account-actions">
-          <button
-            type="button"
-            onClick={() => setEditingProfile(true)}
-            disabled={editingProfile || loggingOut}
-          >
-            Edit profile
-          </button>
-          <button type="button" onClick={logout} disabled={loggingOut}>
+          <p>Update the account information used for Sports Predictor.</p>
+        </header>
+        <ProfileForm user={user} onSaved={setUser} />
+        <section className="sign-out-section" aria-labelledby="sign-out-heading">
+          <div>
+            <h2 id="sign-out-heading">Sign out</h2>
+            <p>End your current session on this device.</p>
+          </div>
+          <button className="secondary-button" type="button" onClick={logout} disabled={loggingOut}>
             {loggingOut ? "Logging out..." : "Log out"}
           </button>
-        </div>
+        </section>
         {logoutError && (
           <p className="feedback feedback--error" role="alert">
             {logoutError}
           </p>
-        )}
-        {editingProfile && (
-          <ProfileForm
-            user={user}
-            onCancel={() => setEditingProfile(false)}
-            onSaved={(updatedUser) => {
-              setUser(updatedUser);
-              setEditingProfile(false);
-            }}
-          />
         )}
       </section>
     );

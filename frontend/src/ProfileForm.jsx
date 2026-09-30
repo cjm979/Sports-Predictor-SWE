@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 
-function ProfileForm({ user, onCancel, onSaved }) {
+function ProfileForm({ user, onSaved }) {
   const [username, setUsername] = useState(user.username);
   const [email, setEmail] = useState(user.email);
   const [saving, setSaving] = useState(false);
@@ -30,6 +30,12 @@ function ProfileForm({ user, onCancel, onSaved }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  function resetProfile() {
+    setUsername(user.username);
+    setEmail(user.email);
+    setError("");
   }
 
   return (
@@ -63,8 +69,8 @@ function ProfileForm({ user, onCancel, onSaved }) {
       )}
 
       <div className="profile-actions">
-        <button type="button" onClick={onCancel} disabled={saving}>
-          Cancel
+        <button className="secondary-button" type="button" onClick={resetProfile} disabled={saving}>
+          Reset
         </button>
         <button className="profile-save" type="submit" disabled={saving}>
           {saving ? "Saving..." : "Save profile"}

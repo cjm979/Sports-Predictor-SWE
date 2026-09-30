@@ -360,6 +360,72 @@ select {
   text-align: left;
 }
 
+.profile-form {
+  width: min(100%, 640px);
+  gap: 24px;
+  padding: 0;
+  border: 0;
+  background: #ffffff;
+}
+
+.profile-form input {
+  border-radius: 4px;
+}
+
+.profile-actions {
+  justify-content: flex-start;
+}
+
+.profile-actions button,
+.secondary-button {
+  padding: 10px 16px;
+  border: 1px solid #b9c5d5;
+  border-radius: 4px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.profile-actions .profile-save {
+  border-color: #2563eb;
+  color: #ffffff;
+  background: #2563eb;
+}
+
+.profile-actions .profile-save:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.profile-actions button:disabled,
+.secondary-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.sign-out-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: min(100%, 640px);
+  padding-top: 24px;
+  border-top: 1px solid #dce3ee;
+}
+
+.sign-out-section h2,
+.sign-out-section p {
+  margin: 0;
+}
+
+.sign-out-section h2 {
+  margin-bottom: 5px;
+  font-size: 1rem;
+}
+
+.sign-out-section p {
+  color: #58647a;
+  font-size: 0.9rem;
+}
+
 .stats-table tr:last-child th,
 .stats-table tr:last-child td {
   border-bottom: 0;
