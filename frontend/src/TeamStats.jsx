@@ -41,27 +41,30 @@ function TeamStats() {
   }, [team]);
 
   return (
-    <section className="stats-panel">
-      <div>
+    <section className="content-page stats-page">
+      <header className="page-heading">
         <p className="section-label">Team performance</p>
-        <h2>Team statistics</h2>
-      </div>
+        <h1>Team Stats</h1>
+        <p>View the recorded results for an NFL team.</p>
+      </header>
 
-      <label className="team-select" htmlFor="team">
-        Select a team
-        <select
-          id="team"
-          value={team}
-          onChange={(event) => setTeam(event.target.value)}
-        >
-          <option value="">Choose a team</option>
-          {teams.map((teamCode) => (
-            <option key={teamCode} value={teamCode}>
-              {teamCode}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="stats-controls">
+        <label className="team-select" htmlFor="team">
+          Team
+          <select
+            id="team"
+            value={team}
+            onChange={(event) => setTeam(event.target.value)}
+          >
+            <option value="">Choose a team</option>
+            {teams.map((teamCode) => (
+              <option key={teamCode} value={teamCode}>
+                {teamCode}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {loading && <p className="games-message">Loading statistics...</p>}
       {error && (
@@ -70,32 +73,37 @@ function TeamStats() {
         </p>
       )}
       {stats && !loading && !error && (
-        <dl className="stats-grid">
-          <div>
-            <dt>Games played</dt>
-            <dd>{stats.games_played}</dd>
-          </div>
-          <div>
-            <dt>Wins</dt>
-            <dd>{stats.wins}</dd>
-          </div>
-          <div>
-            <dt>Losses</dt>
-            <dd>{stats.losses}</dd>
-          </div>
-          <div>
-            <dt>Ties</dt>
-            <dd>{stats.ties}</dd>
-          </div>
-          <div>
-            <dt>Points for</dt>
-            <dd>{stats.points_for}</dd>
-          </div>
-          <div>
-            <dt>Points against</dt>
-            <dd>{stats.points_against}</dd>
-          </div>
-        </dl>
+        <section className="stats-results" aria-labelledby="stats-team">
+          <h2 id="stats-team">{stats.team}</h2>
+          <table className="stats-table">
+            <tbody>
+              <tr>
+                <th scope="row">Games played</th>
+                <td>{stats.games_played}</td>
+              </tr>
+              <tr>
+                <th scope="row">Wins</th>
+                <td>{stats.wins}</td>
+              </tr>
+              <tr>
+                <th scope="row">Losses</th>
+                <td>{stats.losses}</td>
+              </tr>
+              <tr>
+                <th scope="row">Ties</th>
+                <td>{stats.ties}</td>
+              </tr>
+              <tr>
+                <th scope="row">Points for</th>
+                <td>{stats.points_for}</td>
+              </tr>
+              <tr>
+                <th scope="row">Points against</th>
+                <td>{stats.points_against}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
       )}
     </section>
   );
