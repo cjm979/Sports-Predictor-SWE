@@ -4,10 +4,20 @@ from backend.app import app
 from backend.db import get_db, init_db
 
 
-def test_init_db_adds_selected_odds_to_existing_predictions(tmp_path):
+def test_init_db_adds_missing_columns_to_existing_database(tmp_path):
     database_path = tmp_path / "existing.sqlite3"
 
     with sqlite3.connect(database_path) as database:
+        database.execute(
+            """
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                email TEXT NOT NULL,
+                password_hash TEXT NOT NULL
+            )
+            """
+        )
         database.execute(
             """
             CREATE TABLE predictions (
@@ -23,11 +33,16 @@ def test_init_db_adds_selected_odds_to_existing_predictions(tmp_path):
 
     with app.app_context():
         init_db()
-        columns = {
+        user_columns = {
+            column["name"]
+            for column in get_db().execute("PRAGMA table_info(users)").fetchall()
+        }
+        prediction_columns = {
             column["name"]
             for column in get_db().execute(
                 "PRAGMA table_info(predictions)"
             ).fetchall()
         }
 
-    assert "selected_odds" in columns
+    assert "is_admin" in user_columns
+    assert "selected_odds" in prediction_columns

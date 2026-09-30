@@ -1,7 +1,7 @@
 import pytest
 
 from backend.app import app
-from backend.db import init_db
+from backend.db import get_db, init_db
 
 
 @pytest.fixture
@@ -44,12 +44,32 @@ def test_logs_in_user_and_returns_current_user(client):
             "id": 1,
             "username": "sebastian",
             "email": "sebastian@example.com",
+            "is_admin": False,
         }
     }
     assert login_response.status_code == 200
     assert login_response.get_json() == expected_user
     assert current_user_response.status_code == 200
     assert current_user_response.get_json() == expected_user
+
+
+def test_current_user_includes_administrator_role(client):
+    register_user(client)
+
+    with app.app_context():
+        database = get_db()
+        database.execute("UPDATE users SET is_admin = 1 WHERE id = 1")
+        database.commit()
+
+    client.post(
+        "/api/login",
+        json={"username": "sebastian", "password": "password"},
+    )
+
+    response = client.get("/api/me")
+
+    assert response.status_code == 200
+    assert response.get_json()["user"]["is_admin"] is True
 
 
 def test_rejects_unknown_username(client):
@@ -109,6 +129,7 @@ def test_updates_current_user_profile(client):
             "id": 1,
             "username": "seb",
             "email": "seb@example.com",
+            "is_admin": False,
         }
     }
     assert response.status_code == 200

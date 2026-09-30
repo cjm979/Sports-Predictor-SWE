@@ -31,6 +31,17 @@ def init_db():
     with current_app.open_resource("schema.sql") as schema:
         database.executescript(schema.read().decode("utf-8"))
 
+    user_columns = {
+        column["name"]
+        for column in database.execute("PRAGMA table_info(users)").fetchall()
+    }
+
+    if "is_admin" not in user_columns:
+        database.execute(
+            "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"
+        )
+        database.commit()
+
     prediction_columns = {
         column["name"]
         for column in database.execute("PRAGMA table_info(predictions)").fetchall()

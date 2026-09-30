@@ -21,7 +21,12 @@ init_games(app)
 
 
 def public_user(user):
-    return {"id": user["id"], "username": user["username"], "email": user["email"]}
+    return {
+        "id": user["id"],
+        "username": user["username"],
+        "email": user["email"],
+        "is_admin": bool(user["is_admin"]),
+    }
 
 
 def prediction_outcome(prediction):
@@ -432,7 +437,12 @@ def register():
 
     return (
         jsonify(
-            user={"id": cursor.lastrowid, "username": username, "email": email}
+            user={
+                "id": cursor.lastrowid,
+                "username": username,
+                "email": email,
+                "is_admin": False,
+            }
         ),
         201,
     )

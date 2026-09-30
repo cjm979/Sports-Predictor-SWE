@@ -32,6 +32,7 @@ def test_registers_user(client):
             "id": 1,
             "username": "sebastian",
             "email": "sebastian@example.com",
+            "is_admin": False,
         }
     }
 
@@ -39,7 +40,29 @@ def test_registers_user(client):
         user = get_db().execute("SELECT * FROM users WHERE id = 1").fetchone()
 
     assert user["password_hash"] != "password"
+    assert user["is_admin"] == 0
     assert check_password_hash(user["password_hash"], "password")
+
+
+def test_registration_cannot_create_administrator(client):
+    response = client.post(
+        "/api/register",
+        json={
+            "username": "sebastian",
+            "email": "sebastian@example.com",
+            "password": "password",
+            "is_admin": True,
+        },
+    )
+
+    with app.app_context():
+        is_admin = get_db().execute(
+            "SELECT is_admin FROM users WHERE id = 1"
+        ).fetchone()["is_admin"]
+
+    assert response.status_code == 201
+    assert response.get_json()["user"]["is_admin"] is False
+    assert is_admin == 0
 
 
 @pytest.mark.parametrize("missing_field", ["username", "email", "password"])
