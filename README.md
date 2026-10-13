@@ -30,6 +30,5 @@ The frontend runs at `http://127.0.0.1:5173` and proxies API requests to Flask.
 ## Tests
 
 ```bash
-pytest
-cd frontend && npm run build
+python -m pytest backend/tests
 ```
