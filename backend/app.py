@@ -11,7 +11,12 @@ from backend.games import init_app as init_games
 
 
 app = Flask(__name__)
-app.config["DATABASE"] = Path(app.instance_path) / "sports_predictor.sqlite3"
+app.config["DATABASE"] = Path(
+    os.environ.get(
+        "DATABASE_PATH",
+        str(Path(app.instance_path) / "sports_predictor.sqlite3"),
+    )
+)
 app.config["GAMES_FILE"] = (
     Path(__file__).resolve().parent.parent / "nfl" / "games" / "games.csv"
 )
