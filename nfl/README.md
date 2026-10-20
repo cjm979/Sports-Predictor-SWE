@@ -1,6 +1,14 @@
 # NFL betting-model data
 
-Downloaded from the [nflverse data releases](https://github.com/nflverse/nflverse-data/releases) on 2026-09-17.
+Downloaded from the [nflverse schedules release](https://github.com/nflverse/nflverse-data/releases/tag/schedules) on 2026-10-20.
+
+## Refreshing games
+
+```bash
+curl -L https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv \
+  -o nfl/games/games.csv
+flask --app backend.app import-games
+```
 
 ## Recommended modeling window
 

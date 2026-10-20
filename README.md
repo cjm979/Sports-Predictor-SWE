@@ -15,6 +15,14 @@ flask --app backend.app run --debug
 
 The backend runs at `http://127.0.0.1:5000`. Check it with `GET /api/health`.
 
+To refresh the NFL schedule, results, and available odds:
+
+```bash
+curl -L https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv \
+  -o nfl/games/games.csv
+flask --app backend.app import-games
+```
+
 ## Frontend
 
 In a second terminal:
