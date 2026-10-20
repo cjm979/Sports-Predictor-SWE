@@ -4,7 +4,7 @@ from backend.app import app
 from backend.db import get_db, init_db
 
 
-def test_init_db_adds_missing_columns_to_existing_database(tmp_path):
+def test_init_db_updates_existing_database(tmp_path):
     database_path = tmp_path / "existing.sqlite3"
 
     with sqlite3.connect(database_path) as database:
@@ -43,6 +43,30 @@ def test_init_db_adds_missing_columns_to_existing_database(tmp_path):
                 "PRAGMA table_info(predictions)"
             ).fetchall()
         }
+        house_columns = [
+            column["name"]
+            for column in get_db().execute(
+                "PRAGMA table_info(house_predictions)"
+            ).fetchall()
+        ]
+        house_foreign_keys = get_db().execute(
+            "PRAGMA foreign_key_list(house_predictions)"
+        ).fetchall()
+        house_indexes = get_db().execute(
+            "PRAGMA index_list(house_predictions)"
+        ).fetchall()
 
     assert "is_admin" in user_columns
     assert "selected_odds" in prediction_columns
+    assert house_columns == [
+        "id",
+        "game_id",
+        "predicted_winner",
+        "selected_odds",
+        "created_at",
+    ]
+    assert any(
+        key["from"] == "game_id" and key["table"] == "games"
+        for key in house_foreign_keys
+    )
+    assert any(index["unique"] for index in house_indexes)
