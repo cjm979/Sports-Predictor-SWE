@@ -1,0 +1,182 @@
+import pytest
+
+from backend.app import app
+from backend.db import get_db, init_db
+
+
+@pytest.fixture
+def client(tmp_path):
+    app.config.update(
+        TESTING=True,
+        DATABASE=tmp_path / "test.sqlite3",
+        SECRET_KEY="test",
+    )
+
+    with app.app_context():
+        init_db()
+
+    with app.test_client() as test_client:
+        yield test_client
+
+
+def register_and_login(client, is_admin=False):
+    client.post(
+        "/api/register",
+        json={
+            "username": "sebastian",
+            "email": "sebastian@example.com",
+            "password": "password",
+        },
+    )
+
+    if is_admin:
+        with app.app_context():
+            database = get_db()
+            database.execute("UPDATE users SET is_admin = 1 WHERE id = 1")
+            database.commit()
+
+    client.post(
+        "/api/login",
+        json={"username": "sebastian", "password": "password"},
+    )
+
+
+def valid_game():
+    return {
+        "week": 4,
+        "home_team": "SEA",
+        "away_team": "NE",
+        "starts_at": "2026-10-04T13:00:00-04:00",
+        "home_odds": -135,
+        "away_odds": 115,
+    }
+
+
+def test_administrator_creates_game(client):
+    register_and_login(client, is_admin=True)
+
+    response = client.post("/api/admin/games", json=valid_game())
+
+    assert response.status_code == 201
+    assert response.get_json() == {
+        "game": {
+            "id": 1,
+            "sport": "NFL",
+            "week": 4,
+            "home_team": "SEA",
+            "away_team": "NE",
+            "starts_at": "2026-10-04T13:00:00-04:00",
+            "home_odds": -135.0,
+            "away_odds": 115.0,
+            "home_score": None,
+            "away_score": None,
+        }
+    }
+
+    with app.app_context():
+        saved_game = get_db().execute(
+            "SELECT source_id, sport FROM games WHERE id = 1"
+        ).fetchone()
+
+    assert saved_game["source_id"].startswith("manual-")
+    assert saved_game["sport"] == "NFL"
+
+
+def test_administrator_creates_game_without_odds(client):
+    register_and_login(client, is_admin=True)
+    game = valid_game()
+    game.pop("home_odds")
+    game.pop("away_odds")
+
+    response = client.post("/api/admin/games", json=game)
+
+    assert response.status_code == 201
+    assert response.get_json()["game"]["home_odds"] is None
+    assert response.get_json()["game"]["away_odds"] is None
+
+
+def test_game_creation_requires_authentication(client):
+    response = client.post("/api/admin/games", json=valid_game())
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_game_creation_requires_administrator(client):
+    register_and_login(client)
+
+    response = client.post("/api/admin/games", json=valid_game())
+
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "Administrator access required"}
+
+
+@pytest.mark.parametrize("week", [None, 0, -1, 1.5, True])
+def test_game_creation_requires_positive_integer_week(client, week):
+    register_and_login(client, is_admin=True)
+
+    response = client.post(
+        "/api/admin/games",
+        json={**valid_game(), "week": week},
+    )
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Week must be a positive integer"}
+
+
+@pytest.mark.parametrize("field", ["home_team", "away_team", "starts_at"])
+def test_game_creation_requires_teams_and_start_time(client, field):
+    register_and_login(client, is_admin=True)
+    game = valid_game()
+    game.pop(field)
+
+    response = client.post("/api/admin/games", json=game)
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Teams and start time are required"}
+
+
+def test_game_creation_requires_different_teams(client):
+    register_and_login(client, is_admin=True)
+
+    response = client.post(
+        "/api/admin/games",
+        json={**valid_game(), "away_team": "sea"},
+    )
+
+    assert response.status_code == 400
+    assert response.get_json() == {
+        "error": "Home and away teams must be different"
+    }
+
+
+@pytest.mark.parametrize(
+    ("starts_at", "message"),
+    [
+        ("not-a-date", "Start time must be a valid ISO date and time"),
+        ("2026-10-04T13:00:00", "Start time must include a timezone"),
+    ],
+)
+def test_game_creation_requires_valid_start_time(client, starts_at, message):
+    register_and_login(client, is_admin=True)
+
+    response = client.post(
+        "/api/admin/games",
+        json={**valid_game(), "starts_at": starts_at},
+    )
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": message}
+
+
+@pytest.mark.parametrize("field", ["home_odds", "away_odds"])
+@pytest.mark.parametrize("odds", ["-110", True, 0])
+def test_game_creation_requires_valid_odds(client, field, odds):
+    register_and_login(client, is_admin=True)
+
+    response = client.post(
+        "/api/admin/games",
+        json={**valid_game(), field: odds},
+    )
+
+    assert response.status_code == 400

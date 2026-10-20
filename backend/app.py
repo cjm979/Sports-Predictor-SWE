@@ -2,6 +2,7 @@ import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from flask import Flask, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -57,6 +58,26 @@ def prediction_payout(outcome, odds):
     return round(10000 / abs(odds), 2)
 
 
+def require_admin():
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    user = get_db().execute(
+        "SELECT is_admin FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+
+    if user is None:
+        session.clear()
+        return jsonify(error="Authentication required"), 401
+
+    if not user["is_admin"]:
+        return jsonify(error="Administrator access required"), 403
+
+    return None
+
+
 @app.get("/api/health")
 def health():
     return jsonify(status="ok")
@@ -82,6 +103,109 @@ def upcoming_games():
     ).fetchall()
 
     return jsonify(games=[dict(game) for game in games])
+
+
+@app.post("/api/admin/games")
+def create_game():
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    week = data.get("week")
+    home_team = data.get("home_team")
+    away_team = data.get("away_team")
+    starts_at = data.get("starts_at")
+    home_odds = data.get("home_odds")
+    away_odds = data.get("away_odds")
+
+    if not isinstance(week, int) or isinstance(week, bool) or week < 1:
+        return jsonify(error="Week must be a positive integer"), 400
+
+    if not all(
+        isinstance(value, str) and value.strip()
+        for value in (home_team, away_team, starts_at)
+    ):
+        return jsonify(error="Teams and start time are required"), 400
+
+    home_team = home_team.strip().upper()
+    away_team = away_team.strip().upper()
+    starts_at = starts_at.strip()
+
+    if home_team == away_team:
+        return jsonify(error="Home and away teams must be different"), 400
+
+    try:
+        parsed_start = datetime.fromisoformat(starts_at)
+    except ValueError:
+        return jsonify(error="Start time must be a valid ISO date and time"), 400
+
+    if parsed_start.utcoffset() is None:
+        return jsonify(error="Start time must include a timezone"), 400
+
+    odds = (home_odds, away_odds)
+    if any(
+        value is not None
+        and (isinstance(value, bool) or not isinstance(value, (int, float)))
+        for value in odds
+    ):
+        return jsonify(error="Odds must be numbers or null"), 400
+
+    if any(value == 0 for value in odds):
+        return jsonify(error="Odds cannot be zero"), 400
+
+    database = get_db()
+    cursor = database.execute(
+        """
+        INSERT INTO games (
+            source_id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds
+        )
+        VALUES (?, 'NFL', ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            f"manual-{uuid4()}",
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+        ),
+    )
+    database.commit()
+
+    game = database.execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        WHERE id = ?
+        """,
+        (cursor.lastrowid,),
+    ).fetchone()
+
+    return jsonify(game=dict(game)), 201
 
 
 @app.get("/api/games/results")
