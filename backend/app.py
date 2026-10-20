@@ -208,6 +208,85 @@ def create_game():
     return jsonify(game=dict(game)), 201
 
 
+@app.post("/api/admin/house-predictions")
+def submit_house_prediction():
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    game_id = data.get("game_id")
+    predicted_winner = data.get("predicted_winner")
+
+    if (
+        not isinstance(game_id, int)
+        or isinstance(game_id, bool)
+        or not isinstance(predicted_winner, str)
+        or not predicted_winner.strip()
+    ):
+        return jsonify(error="Game and predicted winner are required"), 400
+
+    database = get_db()
+    game = database.execute(
+        """
+        SELECT id, home_team, away_team, starts_at, home_odds, away_odds
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,),
+    ).fetchone()
+
+    if game is None:
+        return jsonify(error="Game not found"), 404
+
+    predicted_winner = predicted_winner.strip().upper()
+
+    if predicted_winner not in (game["home_team"], game["away_team"]):
+        return jsonify(error="Predicted winner must be a team in the game"), 400
+
+    if datetime.fromisoformat(game["starts_at"]) <= datetime.now(timezone.utc):
+        return jsonify(error="Game has already started"), 409
+
+    selected_odds = (
+        game["home_odds"]
+        if predicted_winner == game["home_team"]
+        else game["away_odds"]
+    )
+
+    try:
+        cursor = database.execute(
+            """
+            INSERT INTO house_predictions (
+                game_id,
+                predicted_winner,
+                selected_odds
+            )
+            VALUES (?, ?, ?)
+            """,
+            (game_id, predicted_winner, selected_odds),
+        )
+        database.commit()
+    except sqlite3.IntegrityError:
+        return jsonify(error="House prediction already submitted for this game"), 409
+
+    return (
+        jsonify(
+            house_prediction={
+                "id": cursor.lastrowid,
+                "game_id": game_id,
+                "predicted_winner": predicted_winner,
+                "selected_odds": selected_odds,
+            }
+        ),
+        201,
+    )
+
+
 @app.get("/api/games/results")
 def completed_game_results():
     games = get_db().execute(
