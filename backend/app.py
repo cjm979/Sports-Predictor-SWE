@@ -287,6 +287,19 @@ def submit_house_prediction():
     )
 
 
+@app.get("/api/house-predictions")
+def house_prediction_history():
+    predictions = get_db().execute(
+        """
+        SELECT id, game_id, predicted_winner, selected_odds
+        FROM house_predictions
+        ORDER BY created_at DESC, id DESC
+        """
+    ).fetchall()
+
+    return jsonify(house_predictions=[dict(prediction) for prediction in predictions])
+
+
 @app.get("/api/games/results")
 def completed_game_results():
     games = get_db().execute(

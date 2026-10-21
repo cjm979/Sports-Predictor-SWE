@@ -94,6 +94,37 @@ def test_administrator_submits_house_prediction(client):
     assert saved_pick["selected_odds"] == -135.0
 
 
+def test_house_predictions_are_public(client):
+    register_and_login(client, is_admin=True)
+    game_id = add_game()
+    client.post(
+        "/api/admin/house-predictions",
+        json={"game_id": game_id, "predicted_winner": "SEA"},
+    )
+    client.post("/api/logout")
+
+    response = client.get("/api/house-predictions")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "house_predictions": [
+            {
+                "id": 1,
+                "game_id": game_id,
+                "predicted_winner": "SEA",
+                "selected_odds": -135.0,
+            }
+        ]
+    }
+
+
+def test_house_predictions_returns_empty_list(client):
+    response = client.get("/api/house-predictions")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"house_predictions": []}
+
+
 def test_house_prediction_requires_authentication(client):
     response = client.post(
         "/api/admin/house-predictions",

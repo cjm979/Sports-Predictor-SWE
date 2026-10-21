@@ -347,8 +347,13 @@ select:focus-visible {
 .odds-cell,
 .result,
 .payout-cell,
+.house-pick,
 .saved-pick {
   white-space: nowrap;
+}
+
+.house-pick {
+  font-weight: 600;
 }
 
 .table-note {
