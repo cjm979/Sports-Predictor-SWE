@@ -33,6 +33,8 @@ function UpcomingGames({ onPredictionSubmitted }) {
   const [predictionLoadError, setPredictionLoadError] = useState("");
   const [housePredictions, setHousePredictions] = useState({});
   const [housePredictionError, setHousePredictionError] = useState("");
+  const [housePerformance, setHousePerformance] = useState(null);
+  const [housePerformanceError, setHousePerformanceError] = useState("");
 
   useEffect(() => {
     fetch("/api/games")
@@ -86,6 +88,16 @@ function UpcomingGames({ onPredictionSubmitted }) {
         );
       })
       .catch(() => setHousePredictionError("Unable to load House picks"));
+
+    fetch("/api/house-predictions/performance")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("House performance request failed");
+        }
+        return response.json();
+      })
+      .then((data) => setHousePerformance(data.performance))
+      .catch(() => setHousePerformanceError("Unable to load House record"));
   }, []);
 
   async function submitPrediction(gameId, team) {
@@ -142,6 +154,38 @@ function UpcomingGames({ onPredictionSubmitted }) {
         <p className="feedback feedback--error" role="alert">
           {housePredictionError}. You can still view upcoming games.
         </p>
+      )}
+      {housePerformanceError && (
+        <p className="feedback feedback--error" role="alert">
+          {housePerformanceError}. You can still view upcoming games.
+        </p>
+      )}
+      {housePerformance && (
+        <section className="house-record" aria-labelledby="house-record-heading">
+          <h2 id="house-record-heading">House record</h2>
+          <dl>
+            <div>
+              <dt>Wins</dt>
+              <dd>{housePerformance.wins}</dd>
+            </div>
+            <div>
+              <dt>Losses</dt>
+              <dd>{housePerformance.losses}</dd>
+            </div>
+            <div>
+              <dt>Ties</dt>
+              <dd>{housePerformance.ties}</dd>
+            </div>
+            <div>
+              <dt>Pending</dt>
+              <dd>{housePerformance.pending}</dd>
+            </div>
+            <div>
+              <dt>Accuracy</dt>
+              <dd>{housePerformance.accuracy}%</dd>
+            </div>
+          </dl>
+        </section>
       )}
       {!loading && !error && games.length === 0 && (
         <p className="games-message">No upcoming games available.</p>

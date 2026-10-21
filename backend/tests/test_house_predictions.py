@@ -41,7 +41,10 @@ def register_and_login(client, is_admin=False):
     )
 
 
-def add_game(starts_at="2099-10-04T13:00:00-04:00"):
+def add_game(
+    starts_at="2099-10-04T13:00:00-04:00",
+    source_id="house-test",
+):
     with app.app_context():
         database = get_db()
         cursor = database.execute(
@@ -56,9 +59,9 @@ def add_game(starts_at="2099-10-04T13:00:00-04:00"):
                 home_odds,
                 away_odds
             )
-            VALUES ('house-test', 'NFL', 4, 'SEA', 'NE', ?, -135, 115)
+            VALUES (?, 'NFL', 4, 'SEA', 'NE', ?, -135, 115)
             """,
-            (starts_at,),
+            (source_id, starts_at),
         )
         database.commit()
         return cursor.lastrowid
@@ -123,6 +126,63 @@ def test_house_predictions_returns_empty_list(client):
 
     assert response.status_code == 200
     assert response.get_json() == {"house_predictions": []}
+
+
+def test_house_prediction_performance_is_public(client):
+    register_and_login(client, is_admin=True)
+    game_ids = [
+        add_game(source_id="house-win"),
+        add_game(source_id="house-loss"),
+        add_game(source_id="house-tie"),
+        add_game(source_id="house-pending"),
+    ]
+
+    for game_id, team in zip(game_ids, ["SEA", "SEA", "NE", "SEA"]):
+        client.post(
+            "/api/admin/house-predictions",
+            json={"game_id": game_id, "predicted_winner": team},
+        )
+
+    with app.app_context():
+        database = get_db()
+        database.executemany(
+            "UPDATE games SET home_score = ?, away_score = ? WHERE id = ?",
+            [
+                (24, 17, game_ids[0]),
+                (14, 21, game_ids[1]),
+                (20, 20, game_ids[2]),
+            ],
+        )
+        database.commit()
+
+    client.post("/api/logout")
+    response = client.get("/api/house-predictions/performance")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "performance": {
+            "wins": 1,
+            "losses": 1,
+            "ties": 1,
+            "pending": 1,
+            "accuracy": 50.0,
+        }
+    }
+
+
+def test_house_prediction_performance_is_empty(client):
+    response = client.get("/api/house-predictions/performance")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "performance": {
+            "wins": 0,
+            "losses": 0,
+            "ties": 0,
+            "pending": 0,
+            "accuracy": 0.0,
+        }
+    }
 
 
 def test_house_prediction_requires_authentication(client):

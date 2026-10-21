@@ -330,6 +330,41 @@ select:focus-visible {
   min-width: 850px;
 }
 
+.house-record {
+  display: flex;
+  align-items: baseline;
+  gap: 28px;
+  padding: 16px 0;
+  border-top: 1px solid #dce3ee;
+  border-bottom: 1px solid #dce3ee;
+}
+
+.house-record h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.house-record dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 0;
+}
+
+.house-record dl div {
+  display: flex;
+  gap: 6px;
+}
+
+.house-record dt {
+  color: #58647a;
+}
+
+.house-record dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .picks-table {
   min-width: 900px;
 }

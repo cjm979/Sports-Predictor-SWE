@@ -300,6 +300,44 @@ def house_prediction_history():
     return jsonify(house_predictions=[dict(prediction) for prediction in predictions])
 
 
+@app.get("/api/house-predictions/performance")
+def house_prediction_performance():
+    predictions = get_db().execute(
+        """
+        SELECT
+            house_predictions.predicted_winner,
+            games.home_team,
+            games.away_team,
+            games.home_score,
+            games.away_score
+        FROM house_predictions
+        JOIN games ON games.id = house_predictions.game_id
+        """
+    ).fetchall()
+
+    outcomes = {"won": 0, "lost": 0, "tied": 0, "pending": 0}
+
+    for prediction in predictions:
+        outcomes[prediction_outcome(prediction)] += 1
+
+    decided_predictions = outcomes["won"] + outcomes["lost"]
+    accuracy = (
+        round(outcomes["won"] / decided_predictions * 100, 1)
+        if decided_predictions
+        else 0.0
+    )
+
+    return jsonify(
+        performance={
+            "wins": outcomes["won"],
+            "losses": outcomes["lost"],
+            "ties": outcomes["tied"],
+            "pending": outcomes["pending"],
+            "accuracy": accuracy,
+        }
+    )
+
+
 @app.get("/api/games/results")
 def completed_game_results():
     games = get_db().execute(
