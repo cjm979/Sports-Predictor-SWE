@@ -16,7 +16,7 @@ app.config["DATABASE"] = Path(
         "DATABASE_PATH",
         str(Path(app.instance_path) / "sports_predictor.sqlite3"),
     )
-)
+).expanduser()
 app.config["GAMES_FILE"] = (
     Path(__file__).resolve().parent.parent / "nfl" / "games" / "games.csv"
 )
