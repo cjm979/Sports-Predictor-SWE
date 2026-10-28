@@ -369,8 +369,22 @@ select:focus-visible {
   min-width: 900px;
 }
 
+.results-table {
+  min-width: 560px;
+}
+
+.result-winner {
+  font-weight: 700;
+}
+
+.score-cell {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .games-table time,
 .picks-table time,
+.results-table time,
 .table-note,
 .table-error {
   display: block;

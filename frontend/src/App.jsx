@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import GameResults from "./GameResults.jsx";
 import LoginForm from "./LoginForm.jsx";
 import PredictionHistory from "./PredictionHistory.jsx";
 import ProfileForm from "./ProfileForm.jsx";
@@ -18,6 +19,7 @@ const pages = [
   { id: "dashboard", label: "Dashboard" },
   { id: "games", label: "Games" },
   { id: "picks", label: "My Picks" },
+  { id: "results", label: "Results" },
   { id: "stats", label: "Team Stats" },
   { id: "profile", label: "Profile" },
 ];
@@ -141,6 +143,8 @@ function App() {
     );
   } else if (activePage === "picks") {
     pageContent = <PredictionHistory refreshKey={historyRefresh} />;
+  } else if (activePage === "results") {
+    pageContent = <GameResults />;
   } else if (activePage === "stats") {
     pageContent = <TeamStats />;
   } else if (activePage === "profile") {
