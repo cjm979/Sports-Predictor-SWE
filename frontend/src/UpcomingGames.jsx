@@ -31,6 +31,10 @@ function UpcomingGames({ onPredictionSubmitted }) {
   const [predictionErrors, setPredictionErrors] = useState({});
   const [predictionsLoading, setPredictionsLoading] = useState(true);
   const [predictionLoadError, setPredictionLoadError] = useState("");
+  const [housePredictions, setHousePredictions] = useState({});
+  const [housePredictionError, setHousePredictionError] = useState("");
+  const [housePerformance, setHousePerformance] = useState(null);
+  const [housePerformanceError, setHousePerformanceError] = useState("");
 
   useEffect(() => {
     fetch("/api/games")
@@ -65,6 +69,35 @@ function UpcomingGames({ onPredictionSubmitted }) {
         setPredictionLoadError("Unable to load saved predictions");
       })
       .finally(() => setPredictionsLoading(false));
+
+    fetch("/api/house-predictions")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("House predictions request failed");
+        }
+        return response.json();
+      })
+      .then((data) => {
+        setHousePredictions(
+          Object.fromEntries(
+            data.house_predictions.map((prediction) => [
+              prediction.game_id,
+              prediction.predicted_winner,
+            ]),
+          ),
+        );
+      })
+      .catch(() => setHousePredictionError("Unable to load House picks"));
+
+    fetch("/api/house-predictions/performance")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("House performance request failed");
+        }
+        return response.json();
+      })
+      .then((data) => setHousePerformance(data.performance))
+      .catch(() => setHousePerformanceError("Unable to load House record"));
   }, []);
 
   async function submitPrediction(gameId, team) {
@@ -117,6 +150,43 @@ function UpcomingGames({ onPredictionSubmitted }) {
           {predictionLoadError}. You can still view upcoming games.
         </p>
       )}
+      {housePredictionError && (
+        <p className="feedback feedback--error" role="alert">
+          {housePredictionError}. You can still view upcoming games.
+        </p>
+      )}
+      {housePerformanceError && (
+        <p className="feedback feedback--error" role="alert">
+          {housePerformanceError}. You can still view upcoming games.
+        </p>
+      )}
+      {housePerformance && (
+        <section className="house-record" aria-labelledby="house-record-heading">
+          <h2 id="house-record-heading">House record</h2>
+          <dl>
+            <div>
+              <dt>Wins</dt>
+              <dd>{housePerformance.wins}</dd>
+            </div>
+            <div>
+              <dt>Losses</dt>
+              <dd>{housePerformance.losses}</dd>
+            </div>
+            <div>
+              <dt>Ties</dt>
+              <dd>{housePerformance.ties}</dd>
+            </div>
+            <div>
+              <dt>Pending</dt>
+              <dd>{housePerformance.pending}</dd>
+            </div>
+            <div>
+              <dt>Accuracy</dt>
+              <dd>{housePerformance.accuracy}%</dd>
+            </div>
+          </dl>
+        </section>
+      )}
       {!loading && !error && games.length === 0 && (
         <p className="games-message">No upcoming games available.</p>
       )}
@@ -130,6 +200,7 @@ function UpcomingGames({ onPredictionSubmitted }) {
                 <th scope="col">Matchup</th>
                 <th scope="col">Away odds</th>
                 <th scope="col">Home odds</th>
+                <th scope="col">House pick</th>
                 <th scope="col">Pick</th>
               </tr>
             </thead>
@@ -147,6 +218,9 @@ function UpcomingGames({ onPredictionSubmitted }) {
                   </td>
                   <td className="odds-cell">{formatOdds(game.away_odds)}</td>
                   <td className="odds-cell">{formatOdds(game.home_odds)}</td>
+                  <td className="house-pick">
+                    {housePredictions[game.id] ?? "No pick"}
+                  </td>
                   <td className="pick-cell">
                     {predictions[game.id] ? (
                       <span className="saved-pick" aria-live="polite">

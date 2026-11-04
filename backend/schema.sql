@@ -32,3 +32,12 @@ CREATE TABLE IF NOT EXISTS predictions (
     FOREIGN KEY (user_id) REFERENCES users (id),
     FOREIGN KEY (game_id) REFERENCES games (id)
 );
+
+CREATE TABLE IF NOT EXISTS house_predictions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id INTEGER NOT NULL UNIQUE,
+    predicted_winner TEXT NOT NULL,
+    selected_odds REAL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (game_id) REFERENCES games (id)
+);
