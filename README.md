@@ -1,18 +1,46 @@
 # Sports Predictor
 
-A simple sports prediction application with a Flask backend and a React frontend.
+A Flask backend and React frontend with one shared SQLite database.
 
-## Backend
+## Same-Wi-Fi setup
+
+Choose ONE computer as the host. Phones and
+other computers only need a browser; they must 
+not run separate backends or frontends or
+copy the database. Keep the host awake and connected to the same LAN.
+
+## Windows host
+In a PowerShell terminal at the project root:
+
+```
+python -m flask --app backend.app run --host 127.0.0.1 --port 5050 --no-debugger --no-reload
+```
+
+In a second PowerShell terminal at the project root:
+
+```
+cd frontend
+$env:API_TARGET = "http://127.0.0.1:5050"
+npm run dev:lan
+```
+
+Use the generated network link to join on other devices on the same WiFi network
+
+## Mac host
+
+Run both servers in the same Linux environment:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r backend/requirements.txt
+export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 flask --app backend.app init-db
 flask --app backend.app import-games
-flask --app backend.app run --debug
+flask --app backend.app run --host 127.0.0.1 --port 5000 --no-debugger --no-reload
 ```
 
+Second terminal:
 The backend runs at `http://127.0.0.1:5000`. Check it with `GET /api/health`.
 
 To refresh the NFL schedule, results, and available odds:
@@ -29,14 +57,24 @@ In a second terminal:
 
 ```bash
 cd frontend
-npm install
-npm run dev
+npm ci
+export API_TARGET=http://127.0.0.1:5000
+npm run dev:lan
 ```
 
-The frontend runs at `http://127.0.0.1:5173` and proxies API requests to Flask.
+Use the generated network link to join on other devices on the same WiFi network
 
 ## Tests
 
+## Windows
+```shell
+.\.venv\Scripts\python.exe -m pytest backend/tests
+cd frontend
+npm test
+npm run build
+```
+
+## Mac
 ```bash
 python -m pytest backend/tests
 ```
