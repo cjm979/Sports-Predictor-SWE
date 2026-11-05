@@ -40,10 +40,20 @@ function resultText(prediction) {
 }
 
 
+function canEditPrediction(prediction) {
+  return (
+    prediction.outcome === "pending"
+    && new Date(prediction.starts_at) > new Date()
+  );
+}
+
+
 function PredictionHistory({ refreshKey }) {
   const [predictions, setPredictions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [updatingPredictionId, setUpdatingPredictionId] = useState(null);
+  const [updateErrors, setUpdateErrors] = useState({});
 
   useEffect(() => {
     setLoading(true);
@@ -60,6 +70,41 @@ function PredictionHistory({ refreshKey }) {
       .catch(() => setError("Unable to load prediction history"))
       .finally(() => setLoading(false));
   }, [refreshKey]);
+
+  async function updatePrediction(predictionId, team) {
+    setUpdatingPredictionId(predictionId);
+    setUpdateErrors((current) => ({ ...current, [predictionId]: "" }));
+
+    try {
+      const response = await fetch(`/api/predictions/${predictionId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ predicted_winner: team }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to update prediction");
+      }
+
+      setPredictions((current) => current.map((prediction) => (
+        prediction.id === predictionId
+          ? {
+              ...prediction,
+              predicted_winner: data.prediction.predicted_winner,
+              selected_odds: data.prediction.selected_odds,
+            }
+          : prediction
+      )));
+    } catch (updateError) {
+      setUpdateErrors((current) => ({
+        ...current,
+        [predictionId]: updateError.message || "Unable to update prediction",
+      }));
+    } finally {
+      setUpdatingPredictionId(null);
+    }
+  }
 
   return (
     <section className="content-page picks-page">
@@ -93,29 +138,67 @@ function PredictionHistory({ refreshKey }) {
               </tr>
             </thead>
             <tbody>
-              {predictions.map((prediction) => (
-                <tr key={prediction.id}>
-                  <td>
-                    <time dateTime={prediction.starts_at}>
-                      {formatStart(prediction.starts_at)}
-                    </time>
-                    <span className="table-note">Week {prediction.week}</span>
-                  </td>
-                  <td className="matchup-cell">
-                    {prediction.away_team} at {prediction.home_team}
-                  </td>
-                  <td><strong>{prediction.predicted_winner}</strong></td>
-                  <td className="odds-cell">{formatOdds(prediction.selected_odds)}</td>
-                  <td>
-                    <span className={`result result--${prediction.outcome}`}>
-                      {resultText(prediction)}
-                    </span>
-                  </td>
-                  <td className="payout-cell">
-                    {formatPayout(prediction.payout, prediction.outcome)}
-                  </td>
-                </tr>
-              ))}
+              {predictions.map((prediction) => {
+                const isUpdating = updatingPredictionId === prediction.id;
+                const canEdit = canEditPrediction(prediction);
+
+                return (
+                  <tr key={prediction.id}>
+                    <td>
+                      <time dateTime={prediction.starts_at}>
+                        {formatStart(prediction.starts_at)}
+                      </time>
+                      <span className="table-note">Week {prediction.week}</span>
+                    </td>
+                    <td className="matchup-cell">
+                      {prediction.away_team} at {prediction.home_team}
+                    </td>
+                    <td>
+                      {canEdit ? (
+                        <>
+                          <div
+                            className="table-actions"
+                            aria-label={`Update pick for ${prediction.away_team} at ${prediction.home_team}`}
+                          >
+                            {[prediction.away_team, prediction.home_team].map((team) => {
+                              const isSelected = prediction.predicted_winner === team;
+
+                              return (
+                                <button
+                                  className={isSelected ? "pick-button--selected" : ""}
+                                  type="button"
+                                  key={team}
+                                  aria-pressed={isSelected}
+                                  disabled={isUpdating || isSelected}
+                                  onClick={() => updatePrediction(prediction.id, team)}
+                                >
+                                  {team}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {updateErrors[prediction.id] && (
+                            <span className="table-error" role="alert">
+                              {updateErrors[prediction.id]}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <strong>{prediction.predicted_winner}</strong>
+                      )}
+                    </td>
+                    <td className="odds-cell">{formatOdds(prediction.selected_odds)}</td>
+                    <td>
+                      <span className={`result result--${prediction.outcome}`}>
+                        {resultText(prediction)}
+                      </span>
+                    </td>
+                    <td className="payout-cell">
+                      {formatPayout(prediction.payout, prediction.outcome)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

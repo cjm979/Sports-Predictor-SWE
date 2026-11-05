@@ -655,6 +655,7 @@ def update_prediction(prediction_id):
             "id": prediction_id,
             "game_id": prediction["game_id"],
             "predicted_winner": predicted_winner,
+            "selected_odds": selected_odds,
         }
     )
 

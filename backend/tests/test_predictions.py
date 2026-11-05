@@ -205,6 +205,7 @@ def test_updates_prediction(client):
             "id": 1,
             "game_id": game_id,
             "predicted_winner": "NE",
+            "selected_odds": 100.0,
         }
     }
 

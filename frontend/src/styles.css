@@ -434,6 +434,15 @@ select:focus-visible {
   opacity: 0.55;
 }
 
+.table-actions .pick-button--selected,
+.table-actions .pick-button--selected:hover {
+  border-color: #2563eb;
+  color: #ffffff;
+  background: #2563eb;
+  cursor: default;
+  opacity: 1;
+}
+
 .saved-pick,
 .result--won {
   color: #166534;
