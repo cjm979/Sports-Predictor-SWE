@@ -110,6 +110,34 @@ def upcoming_games():
     return jsonify(games=[dict(game) for game in games])
 
 
+@app.get("/api/admin/games")
+def admin_games():
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    games = get_db().execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        ORDER BY datetime(starts_at) DESC, id DESC
+        """
+    ).fetchall()
+
+    return jsonify(games=[dict(game) for game in games])
+
+
 @app.post("/api/admin/games")
 def create_game():
     access_error = require_admin()

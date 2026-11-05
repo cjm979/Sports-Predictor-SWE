@@ -52,6 +52,84 @@ def valid_game():
     }
 
 
+def test_administrator_lists_all_games_newest_first(client):
+    register_and_login(client, is_admin=True)
+    older_game = valid_game()
+    newer_game = {
+        **valid_game(),
+        "week": 5,
+        "home_team": "GB",
+        "away_team": "SF",
+        "starts_at": "2026-10-11T16:25:00-04:00",
+    }
+    client.post("/api/admin/games", json=older_game)
+    client.post("/api/admin/games", json=newer_game)
+
+    with app.app_context():
+        database = get_db()
+        database.execute(
+            "UPDATE games SET home_score = 24, away_score = 17 WHERE id = 1"
+        )
+        database.commit()
+
+    response = client.get("/api/admin/games")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "games": [
+            {
+                "id": 2,
+                "sport": "NFL",
+                "week": 5,
+                "home_team": "GB",
+                "away_team": "SF",
+                "starts_at": "2026-10-11T16:25:00-04:00",
+                "home_odds": -135.0,
+                "away_odds": 115.0,
+                "home_score": None,
+                "away_score": None,
+            },
+            {
+                "id": 1,
+                "sport": "NFL",
+                "week": 4,
+                "home_team": "SEA",
+                "away_team": "NE",
+                "starts_at": "2026-10-04T13:00:00-04:00",
+                "home_odds": -135.0,
+                "away_odds": 115.0,
+                "home_score": 24,
+                "away_score": 17,
+            },
+        ]
+    }
+
+
+def test_admin_game_list_returns_empty_list(client):
+    register_and_login(client, is_admin=True)
+
+    response = client.get("/api/admin/games")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"games": []}
+
+
+def test_admin_game_list_requires_authentication(client):
+    response = client.get("/api/admin/games")
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_admin_game_list_requires_administrator(client):
+    register_and_login(client)
+
+    response = client.get("/api/admin/games")
+
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "Administrator access required"}
+
+
 def test_administrator_creates_game(client):
     register_and_login(client, is_admin=True)
 
