@@ -173,6 +173,138 @@ def test_administrator_creates_game_without_odds(client):
     assert response.get_json()["game"]["away_odds"] is None
 
 
+def test_administrator_updates_game_information_and_odds(client):
+    register_and_login(client, is_admin=True)
+    client.post("/api/admin/games", json=valid_game())
+
+    response = client.patch(
+        "/api/admin/games/1",
+        json={
+            "week": 5,
+            "home_team": "gb",
+            "away_team": "sf",
+            "starts_at": "2026-10-11T16:25:00-04:00",
+            "home_odds": -120,
+            "away_odds": None,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "game": {
+            "id": 1,
+            "sport": "NFL",
+            "week": 5,
+            "home_team": "GB",
+            "away_team": "SF",
+            "starts_at": "2026-10-11T16:25:00-04:00",
+            "home_odds": -120.0,
+            "away_odds": None,
+            "home_score": None,
+            "away_score": None,
+        }
+    }
+
+
+def test_game_update_preserves_saved_prediction_odds(client):
+    register_and_login(client, is_admin=True)
+    game = {**valid_game(), "starts_at": "2099-10-04T13:00:00-04:00"}
+    client.post("/api/admin/games", json=game)
+    client.post(
+        "/api/predictions",
+        json={"game_id": 1, "predicted_winner": "SEA"},
+    )
+
+    response = client.patch("/api/admin/games/1", json={"home_odds": -200})
+
+    assert response.status_code == 200
+    assert response.get_json()["game"]["home_odds"] == -200.0
+
+    with app.app_context():
+        selected_odds = get_db().execute(
+            "SELECT selected_odds FROM predictions WHERE id = 1"
+        ).fetchone()["selected_odds"]
+
+    assert selected_odds == -135.0
+
+
+@pytest.mark.parametrize(
+    ("prediction_path", "payload"),
+    [
+        ("/api/predictions", {"game_id": 1, "predicted_winner": "SEA"}),
+        (
+            "/api/admin/house-predictions",
+            {"game_id": 1, "predicted_winner": "SEA"},
+        ),
+    ],
+)
+def test_game_update_rejects_team_changes_after_picks(
+    client,
+    prediction_path,
+    payload,
+):
+    register_and_login(client, is_admin=True)
+    game = {**valid_game(), "starts_at": "2099-10-04T13:00:00-04:00"}
+    client.post("/api/admin/games", json=game)
+    client.post(prediction_path, json=payload)
+
+    response = client.patch("/api/admin/games/1", json={"away_team": "BUF"})
+
+    assert response.status_code == 409
+    assert response.get_json() == {
+        "error": "Teams cannot be changed after picks exist"
+    }
+
+
+def test_game_update_requires_authentication(client):
+    response = client.patch("/api/admin/games/1", json={"week": 5})
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_game_update_requires_administrator(client):
+    register_and_login(client)
+
+    response = client.patch("/api/admin/games/1", json={"week": 5})
+
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "Administrator access required"}
+
+
+def test_game_update_returns_not_found(client):
+    register_and_login(client, is_admin=True)
+
+    response = client.patch("/api/admin/games/999", json={"week": 5})
+
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Game not found"}
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({}, "Only game information and odds can be updated"),
+        ({"home_score": 24}, "Only game information and odds can be updated"),
+        ({"week": 0}, "Week must be a positive integer"),
+        ({"home_team": ""}, "Teams and start time are required"),
+        ({"away_team": "sea"}, "Home and away teams must be different"),
+        ({"starts_at": "not-a-date"}, "Start time must be a valid ISO date and time"),
+        ({"starts_at": "2026-10-04T13:00:00"}, "Start time must include a timezone"),
+        ({"home_odds": "-110"}, "Odds must be numbers or null"),
+        ({"away_odds": 0}, "Odds cannot be zero"),
+    ],
+)
+def test_game_update_validates_changes(client, changes, message):
+    register_and_login(client, is_admin=True)
+    client.post("/api/admin/games", json=valid_game())
+
+    response = client.patch("/api/admin/games/1", json=changes)
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": message}
+
+
 def test_game_creation_requires_authentication(client):
     response = client.post("/api/admin/games", json=valid_game())
 

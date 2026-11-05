@@ -25,6 +25,15 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev")
 init_app(app)
 init_games(app)
 
+GAME_FIELDS = (
+    "week",
+    "home_team",
+    "away_team",
+    "starts_at",
+    "home_odds",
+    "away_odds",
+)
+
 
 def public_user(user):
     return {
@@ -239,6 +248,153 @@ def create_game():
     ).fetchone()
 
     return jsonify(game=dict(game)), 201
+
+
+@app.patch("/api/admin/games/<int:game_id>")
+def update_game(game_id):
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    if not data or not set(data).issubset(GAME_FIELDS):
+        return jsonify(error="Only game information and odds can be updated"), 400
+
+    database = get_db()
+    current_game = database.execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,),
+    ).fetchone()
+
+    if current_game is None:
+        return jsonify(error="Game not found"), 404
+
+    game_values = {
+        field: data[field] if field in data else current_game[field]
+        for field in GAME_FIELDS
+    }
+
+    if (
+        not isinstance(game_values["week"], int)
+        or isinstance(game_values["week"], bool)
+        or game_values["week"] < 1
+    ):
+        return jsonify(error="Week must be a positive integer"), 400
+
+    if not all(
+        isinstance(game_values[field], str) and game_values[field].strip()
+        for field in ("home_team", "away_team", "starts_at")
+    ):
+        return jsonify(error="Teams and start time are required"), 400
+
+    game_values["home_team"] = game_values["home_team"].strip().upper()
+    game_values["away_team"] = game_values["away_team"].strip().upper()
+    game_values["starts_at"] = game_values["starts_at"].strip()
+
+    if game_values["home_team"] == game_values["away_team"]:
+        return jsonify(error="Home and away teams must be different"), 400
+
+    try:
+        parsed_start = datetime.fromisoformat(game_values["starts_at"])
+    except ValueError:
+        return jsonify(error="Start time must be a valid ISO date and time"), 400
+
+    if parsed_start.utcoffset() is None:
+        return jsonify(error="Start time must include a timezone"), 400
+
+    odds = (game_values["home_odds"], game_values["away_odds"])
+    if any(
+        value is not None
+        and (isinstance(value, bool) or not isinstance(value, (int, float)))
+        for value in odds
+    ):
+        return jsonify(error="Odds must be numbers or null"), 400
+
+    if any(value == 0 for value in odds):
+        return jsonify(error="Odds cannot be zero"), 400
+
+    teams_changed = (
+        game_values["home_team"] != current_game["home_team"]
+        or game_values["away_team"] != current_game["away_team"]
+    )
+
+    if teams_changed:
+        existing_prediction = database.execute(
+            """
+            SELECT 1 FROM predictions WHERE game_id = ?
+            UNION ALL
+            SELECT 1 FROM house_predictions WHERE game_id = ?
+            LIMIT 1
+            """,
+            (game_id, game_id),
+        ).fetchone()
+
+        if existing_prediction is not None:
+            return jsonify(error="Teams cannot be changed after picks exist"), 409
+
+    database.execute(
+        """
+        UPDATE games
+        SET
+            week = ?,
+            home_team = ?,
+            away_team = ?,
+            starts_at = ?,
+            home_odds = ?,
+            away_odds = ?
+        WHERE id = ?
+        """,
+        (
+            game_values["week"],
+            game_values["home_team"],
+            game_values["away_team"],
+            game_values["starts_at"],
+            game_values["home_odds"],
+            game_values["away_odds"],
+            game_id,
+        ),
+    )
+    database.commit()
+
+    updated_game = database.execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,),
+    ).fetchone()
+
+    return jsonify(game=dict(updated_game))
 
 
 @app.post("/api/admin/house-predictions")
