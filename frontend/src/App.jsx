@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import AdminGames from "./AdminGames.jsx";
 import GameResults from "./GameResults.jsx";
 import LoginForm from "./LoginForm.jsx";
 import PredictionHistory from "./PredictionHistory.jsx";
@@ -131,6 +132,10 @@ function App() {
     );
   }
 
+  const navigationPages = user.is_admin
+    ? [...pages, { id: "admin", label: "Admin" }]
+    : pages;
+
   let pageContent;
 
   if (activePage === "games") {
@@ -147,6 +152,8 @@ function App() {
     pageContent = <GameResults />;
   } else if (activePage === "stats") {
     pageContent = <TeamStats />;
+  } else if (activePage === "admin" && user.is_admin) {
+    pageContent = <AdminGames />;
   } else if (activePage === "profile") {
     pageContent = (
       <section className="content-page profile-page">
@@ -197,7 +204,7 @@ function App() {
           Sports Predictor
         </button>
         <nav aria-label="Primary navigation">
-          {pages.map((page) => (
+          {navigationPages.map((page) => (
             <button
               className={activePage === page.id ? "nav-link nav-link--active" : "nav-link"}
               type="button"

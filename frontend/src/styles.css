@@ -373,6 +373,10 @@ select:focus-visible {
   min-width: 560px;
 }
 
+.admin-games-table {
+  min-width: 800px;
+}
+
 .result-winner {
   font-weight: 700;
 }
@@ -385,6 +389,7 @@ select:focus-visible {
 .games-table time,
 .picks-table time,
 .results-table time,
+.admin-games-table time,
 .table-note,
 .table-error {
   display: block;
