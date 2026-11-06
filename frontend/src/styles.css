@@ -148,6 +148,7 @@ select:focus-visible {
 
 .auth-form label,
 .profile-form label,
+.admin-edit-form label,
 .team-select {
   display: grid;
   gap: 8px;
@@ -156,6 +157,7 @@ select:focus-visible {
 
 .auth-form input,
 .profile-form input,
+.admin-edit-form input,
 .team-select select {
   width: 100%;
   padding: 11px 12px;
@@ -167,12 +169,14 @@ select:focus-visible {
 
 .auth-form input:focus,
 .profile-form input:focus,
+.admin-edit-form input:focus,
 .team-select select:focus {
   border-color: #2563eb;
 }
 
 .auth-form button[type="submit"],
-.profile-save {
+.profile-save,
+.admin-save {
   justify-self: start;
   min-width: 120px;
   padding: 10px 16px;
@@ -185,12 +189,14 @@ select:focus-visible {
 }
 
 .auth-form button[type="submit"]:hover:not(:disabled),
-.profile-save:hover:not(:disabled) {
+.profile-save:hover:not(:disabled),
+.admin-save:hover:not(:disabled) {
   background: #1d4ed8;
 }
 
 .auth-form button:disabled,
 .profile-actions button:disabled,
+.admin-edit-actions button:disabled,
 .secondary-button:disabled {
   cursor: wait;
   opacity: 0.65;
@@ -374,7 +380,31 @@ select:focus-visible {
 }
 
 .admin-games-table {
-  min-width: 800px;
+  min-width: 900px;
+}
+
+.admin-edit-row:hover {
+  background: #ffffff;
+}
+
+.admin-edit-row td {
+  background: #f8fafc;
+}
+
+.admin-edit-form {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-edit-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.admin-edit-actions {
+  display: flex;
+  gap: 10px;
 }
 
 .result-winner {
@@ -608,6 +638,10 @@ select:focus-visible {
   }
 
   .profile-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-edit-fields {
     grid-template-columns: 1fr;
   }
 }

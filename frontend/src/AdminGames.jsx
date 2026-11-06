@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 
 function formatStart(startsAt) {
@@ -22,10 +22,26 @@ function formatOdds(odds) {
 }
 
 
+function parseOdds(odds) {
+  const value = odds.trim();
+
+  if (!value) {
+    return null;
+  }
+
+  const number = Number(value);
+  return Number.isFinite(number) ? number : value;
+}
+
+
 function AdminGames() {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editingGameId, setEditingGameId] = useState(null);
+  const [editValues, setEditValues] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [updateError, setUpdateError] = useState("");
 
   useEffect(() => {
     fetch("/api/admin/games")
@@ -39,6 +55,64 @@ function AdminGames() {
       .catch(() => setError("Unable to load games"))
       .finally(() => setLoading(false));
   }, []);
+
+  function startEditing(game) {
+    setEditingGameId(game.id);
+    setEditValues({
+      week: String(game.week),
+      away_team: game.away_team,
+      home_team: game.home_team,
+      starts_at: game.starts_at,
+      away_odds: game.away_odds === null ? "" : String(game.away_odds),
+      home_odds: game.home_odds === null ? "" : String(game.home_odds),
+    });
+    setUpdateError("");
+  }
+
+  function stopEditing() {
+    setEditingGameId(null);
+    setEditValues(null);
+    setUpdateError("");
+  }
+
+  function updateField(field, value) {
+    setEditValues((current) => ({ ...current, [field]: value }));
+  }
+
+  async function saveGame(event) {
+    event.preventDefault();
+    setSaving(true);
+    setUpdateError("");
+
+    try {
+      const response = await fetch(`/api/admin/games/${editingGameId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          week: Number(editValues.week),
+          away_team: editValues.away_team,
+          home_team: editValues.home_team,
+          starts_at: editValues.starts_at,
+          away_odds: parseOdds(editValues.away_odds),
+          home_odds: parseOdds(editValues.home_odds),
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to update game");
+      }
+
+      setGames((current) => current.map((game) => (
+        game.id === data.game.id ? data.game : game
+      )));
+      stopEditing();
+    } catch (saveError) {
+      setUpdateError(saveError.message || "Unable to update game");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <section className="content-page admin-games-page">
@@ -68,6 +142,7 @@ function AdminGames() {
                 <th scope="col">Away odds</th>
                 <th scope="col">Home odds</th>
                 <th scope="col">Result</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -75,28 +150,126 @@ function AdminGames() {
                 const hasResult = game.home_score !== null && game.away_score !== null;
 
                 return (
-                  <tr key={game.id}>
-                    <td>
-                      <time dateTime={game.starts_at}>
-                        {formatStart(game.starts_at)}
-                      </time>
-                      <span className="table-note">Week {game.week}</span>
-                    </td>
-                    <td className="matchup-cell">
-                      {game.away_team} at {game.home_team}
-                    </td>
-                    <td className="odds-cell">{formatOdds(game.away_odds)}</td>
-                    <td className="odds-cell">{formatOdds(game.home_odds)}</td>
-                    <td>
-                      {hasResult ? (
-                        <span className="score-cell">
-                          {game.away_score}–{game.home_score}
-                        </span>
-                      ) : (
-                        <span className="table-note">Not recorded</span>
-                      )}
-                    </td>
-                  </tr>
+                  <Fragment key={game.id}>
+                    <tr>
+                      <td>
+                        <time dateTime={game.starts_at}>
+                          {formatStart(game.starts_at)}
+                        </time>
+                        <span className="table-note">Week {game.week}</span>
+                      </td>
+                      <td className="matchup-cell">
+                        {game.away_team} at {game.home_team}
+                      </td>
+                      <td className="odds-cell">{formatOdds(game.away_odds)}</td>
+                      <td className="odds-cell">{formatOdds(game.home_odds)}</td>
+                      <td>
+                        {hasResult ? (
+                          <span className="score-cell">
+                            {game.away_score}–{game.home_score}
+                          </span>
+                        ) : (
+                          <span className="table-note">Not recorded</span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => startEditing(game)}
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {editingGameId === game.id && editValues && (
+                      <tr className="admin-edit-row">
+                        <td colSpan="6">
+                          <form className="admin-edit-form" onSubmit={saveGame}>
+                            <div className="admin-edit-fields">
+                              <label>
+                                Week
+                                <input
+                                  type="number"
+                                  min="1"
+                                  required
+                                  value={editValues.week}
+                                  onChange={(event) => updateField("week", event.target.value)}
+                                />
+                              </label>
+                              <label>
+                                Away team
+                                <input
+                                  type="text"
+                                  maxLength="3"
+                                  required
+                                  value={editValues.away_team}
+                                  onChange={(event) => updateField("away_team", event.target.value)}
+                                />
+                              </label>
+                              <label>
+                                Home team
+                                <input
+                                  type="text"
+                                  maxLength="3"
+                                  required
+                                  value={editValues.home_team}
+                                  onChange={(event) => updateField("home_team", event.target.value)}
+                                />
+                              </label>
+                              <label>
+                                Kickoff (ISO date and time)
+                                <input
+                                  type="text"
+                                  required
+                                  value={editValues.starts_at}
+                                  onChange={(event) => updateField("starts_at", event.target.value)}
+                                />
+                              </label>
+                              <label>
+                                Away odds
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={editValues.away_odds}
+                                  onChange={(event) => updateField("away_odds", event.target.value)}
+                                />
+                              </label>
+                              <label>
+                                Home odds
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={editValues.home_odds}
+                                  onChange={(event) => updateField("home_odds", event.target.value)}
+                                />
+                              </label>
+                            </div>
+                            {updateError && (
+                              <p className="feedback feedback--error" role="alert">
+                                {updateError}
+                              </p>
+                            )}
+                            <div className="admin-edit-actions">
+                              <button className="admin-save" type="submit" disabled={saving}>
+                                {saving ? "Saving..." : "Save changes"}
+                              </button>
+                              <button
+                                className="secondary-button"
+                                type="button"
+                                disabled={saving}
+                                onClick={stopEditing}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })}
             </tbody>
