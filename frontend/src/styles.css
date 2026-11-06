@@ -402,6 +402,12 @@ select:focus-visible {
   gap: 14px;
 }
 
+.admin-result-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 14px;
+}
+
 .admin-edit-actions {
   display: flex;
   gap: 10px;
@@ -642,6 +648,10 @@ select:focus-visible {
   }
 
   .admin-edit-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-result-fields {
     grid-template-columns: 1fr;
   }
 }

@@ -42,6 +42,9 @@ function AdminGames() {
   const [editValues, setEditValues] = useState(null);
   const [saving, setSaving] = useState(false);
   const [updateError, setUpdateError] = useState("");
+  const [resultEditor, setResultEditor] = useState(null);
+  const [resultSaving, setResultSaving] = useState(false);
+  const [resultError, setResultError] = useState("");
 
   useEffect(() => {
     fetch("/api/admin/games")
@@ -57,6 +60,8 @@ function AdminGames() {
   }, []);
 
   function startEditing(game) {
+    setResultEditor(null);
+    setResultError("");
     setEditingGameId(game.id);
     setEditValues({
       week: String(game.week),
@@ -77,6 +82,25 @@ function AdminGames() {
 
   function updateField(field, value) {
     setEditValues((current) => ({ ...current, [field]: value }));
+  }
+
+  function startResultEditing(game) {
+    stopEditing();
+    setResultEditor({
+      gameId: game.id,
+      away_score: game.away_score === null ? "" : String(game.away_score),
+      home_score: game.home_score === null ? "" : String(game.home_score),
+    });
+    setResultError("");
+  }
+
+  function stopResultEditing() {
+    setResultEditor(null);
+    setResultError("");
+  }
+
+  function updateResultField(field, value) {
+    setResultEditor((current) => ({ ...current, [field]: value }));
   }
 
   async function saveGame(event) {
@@ -111,6 +135,37 @@ function AdminGames() {
       setUpdateError(saveError.message || "Unable to update game");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveResult(event) {
+    event.preventDefault();
+    setResultSaving(true);
+    setResultError("");
+
+    try {
+      const response = await fetch(`/api/admin/games/${resultEditor.gameId}/result`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          away_score: Number(resultEditor.away_score),
+          home_score: Number(resultEditor.home_score),
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to save result");
+      }
+
+      setGames((current) => current.map((game) => (
+        game.id === data.game.id ? data.game : game
+      )));
+      stopResultEditing();
+    } catch (saveError) {
+      setResultError(saveError.message || "Unable to save result");
+    } finally {
+      setResultSaving(false);
     }
   }
 
@@ -176,10 +231,17 @@ function AdminGames() {
                         <div className="table-actions">
                           <button
                             type="button"
-                            disabled={saving}
+                            disabled={saving || resultSaving}
                             onClick={() => startEditing(game)}
                           >
                             Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving || resultSaving}
+                            onClick={() => startResultEditing(game)}
+                          >
+                            {hasResult ? "Edit result" : "Record result"}
                           </button>
                         </div>
                       </td>
@@ -261,6 +323,62 @@ function AdminGames() {
                                 type="button"
                                 disabled={saving}
                                 onClick={stopEditing}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        </td>
+                      </tr>
+                    )}
+                    {resultEditor?.gameId === game.id && (
+                      <tr className="admin-edit-row">
+                        <td colSpan="6">
+                          <form className="admin-edit-form" onSubmit={saveResult}>
+                            <div className="admin-result-fields">
+                              <label>
+                                Away score ({game.away_team})
+                                <input
+                                  type="number"
+                                  min="0"
+                                  required
+                                  value={resultEditor.away_score}
+                                  onChange={(event) => (
+                                    updateResultField("away_score", event.target.value)
+                                  )}
+                                />
+                              </label>
+                              <label>
+                                Home score ({game.home_team})
+                                <input
+                                  type="number"
+                                  min="0"
+                                  required
+                                  value={resultEditor.home_score}
+                                  onChange={(event) => (
+                                    updateResultField("home_score", event.target.value)
+                                  )}
+                                />
+                              </label>
+                            </div>
+                            {resultError && (
+                              <p className="feedback feedback--error" role="alert">
+                                {resultError}
+                              </p>
+                            )}
+                            <div className="admin-edit-actions">
+                              <button
+                                className="admin-save"
+                                type="submit"
+                                disabled={resultSaving}
+                              >
+                                {resultSaving ? "Saving..." : "Save result"}
+                              </button>
+                              <button
+                                className="secondary-button"
+                                type="button"
+                                disabled={resultSaving}
+                                onClick={stopResultEditing}
                               >
                                 Cancel
                               </button>
