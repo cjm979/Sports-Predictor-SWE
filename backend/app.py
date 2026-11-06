@@ -397,6 +397,74 @@ def update_game(game_id):
     return jsonify(game=dict(updated_game))
 
 
+@app.patch("/api/admin/games/<int:game_id>/result")
+def update_game_result(game_id):
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    if set(data) != {"home_score", "away_score"}:
+        return jsonify(error="Home and away scores are required"), 400
+
+    home_score = data["home_score"]
+    away_score = data["away_score"]
+
+    if any(
+        not isinstance(score, int) or isinstance(score, bool) or score < 0
+        for score in (home_score, away_score)
+    ):
+        return jsonify(error="Scores must be nonnegative integers"), 400
+
+    database = get_db()
+    game = database.execute(
+        "SELECT starts_at FROM games WHERE id = ?",
+        (game_id,),
+    ).fetchone()
+
+    if game is None:
+        return jsonify(error="Game not found"), 404
+
+    if datetime.fromisoformat(game["starts_at"]) > datetime.now(timezone.utc):
+        return jsonify(error="Game has not started"), 409
+
+    database.execute(
+        """
+        UPDATE games
+        SET home_score = ?, away_score = ?
+        WHERE id = ?
+        """,
+        (home_score, away_score, game_id),
+    )
+    database.commit()
+
+    updated_game = database.execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,),
+    ).fetchone()
+
+    return jsonify(game=dict(updated_game))
+
+
 @app.post("/api/admin/house-predictions")
 def submit_house_prediction():
     access_error = require_admin()

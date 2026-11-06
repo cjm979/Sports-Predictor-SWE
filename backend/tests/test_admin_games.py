@@ -305,6 +305,107 @@ def test_game_update_validates_changes(client, changes, message):
     assert response.get_json() == {"error": message}
 
 
+def test_administrator_records_and_modifies_game_result(client):
+    register_and_login(client, is_admin=True)
+    game = {**valid_game(), "starts_at": "2000-10-04T13:00:00-04:00"}
+    client.post("/api/admin/games", json=game)
+
+    recorded = client.patch(
+        "/api/admin/games/1/result",
+        json={"home_score": 24, "away_score": 17},
+    )
+    modified = client.patch(
+        "/api/admin/games/1/result",
+        json={"home_score": 27, "away_score": 24},
+    )
+
+    assert recorded.status_code == 200
+    assert recorded.get_json()["game"]["home_score"] == 24
+    assert recorded.get_json()["game"]["away_score"] == 17
+    assert modified.status_code == 200
+    assert modified.get_json()["game"]["home_score"] == 27
+    assert modified.get_json()["game"]["away_score"] == 24
+
+
+def test_game_result_requires_authentication(client):
+    response = client.patch(
+        "/api/admin/games/1/result",
+        json={"home_score": 24, "away_score": 17},
+    )
+
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_game_result_requires_administrator(client):
+    register_and_login(client)
+
+    response = client.patch(
+        "/api/admin/games/1/result",
+        json={"home_score": 24, "away_score": 17},
+    )
+
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "Administrator access required"}
+
+
+def test_game_result_returns_not_found(client):
+    register_and_login(client, is_admin=True)
+
+    response = client.patch(
+        "/api/admin/games/999/result",
+        json={"home_score": 24, "away_score": 17},
+    )
+
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Game not found"}
+
+
+def test_game_result_rejects_game_before_kickoff(client):
+    register_and_login(client, is_admin=True)
+    game = {**valid_game(), "starts_at": "2099-10-04T13:00:00-04:00"}
+    client.post("/api/admin/games", json=game)
+
+    response = client.patch(
+        "/api/admin/games/1/result",
+        json={"home_score": 24, "away_score": 17},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Game has not started"}
+
+
+@pytest.mark.parametrize(
+    "scores",
+    [
+        {},
+        {"home_score": 24},
+        {"away_score": 17},
+        {"home_score": 24, "away_score": 17, "week": 4},
+    ],
+)
+def test_game_result_requires_both_scores(client, scores):
+    register_and_login(client, is_admin=True)
+
+    response = client.patch("/api/admin/games/1/result", json=scores)
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Home and away scores are required"}
+
+
+@pytest.mark.parametrize("score", [None, -1, 1.5, "24", True])
+def test_game_result_requires_nonnegative_integer_scores(client, score):
+    register_and_login(client, is_admin=True)
+
+    response = client.patch(
+        "/api/admin/games/1/result",
+        json={"home_score": score, "away_score": 17},
+    )
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Scores must be nonnegative integers"}
+
+
 def test_game_creation_requires_authentication(client):
     response = client.post("/api/admin/games", json=valid_game())
 
