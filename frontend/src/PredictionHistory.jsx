@@ -40,6 +40,14 @@ function resultText(prediction) {
 }
 
 
+function totalWinnings(predictions) {
+  return predictions.reduce(
+    (total, prediction) => total + (prediction.payout ?? 0),
+    0,
+  );
+}
+
+
 function canEditPrediction(prediction) {
   return (
     prediction.outcome === "pending"
@@ -54,6 +62,8 @@ function PredictionHistory({ refreshKey }) {
   const [error, setError] = useState("");
   const [updatingPredictionId, setUpdatingPredictionId] = useState(null);
   const [updateErrors, setUpdateErrors] = useState({});
+  const [performance, setPerformance] = useState(null);
+  const [performanceError, setPerformanceError] = useState("");
 
   useEffect(() => {
     setLoading(true);
@@ -69,6 +79,22 @@ function PredictionHistory({ refreshKey }) {
       .then((data) => setPredictions(data.predictions))
       .catch(() => setError("Unable to load prediction history"))
       .finally(() => setLoading(false));
+
+    setPerformance(null);
+    setPerformanceError("");
+
+    fetch("/api/predictions/performance")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Performance request failed");
+        }
+        return response.json();
+      })
+      .then((data) => setPerformance(data.performance))
+      .catch(() => {
+        setPerformance(null);
+        setPerformanceError("Unable to load your record");
+      });
   }, [refreshKey]);
 
   async function updatePrediction(predictionId, team) {
@@ -113,6 +139,47 @@ function PredictionHistory({ refreshKey }) {
         <h1>My Picks</h1>
         <p>Review your submitted predictions and their outcomes.</p>
       </header>
+
+      {performanceError && (
+        <p className="feedback feedback--error" role="alert">
+          {performanceError}. You can still view your picks.
+        </p>
+      )}
+      {!loading && !error && performance && performance.total_predictions > 0 && (
+        <section className="house-record record-summary" aria-labelledby="record-heading">
+          <h2 id="record-heading">Your record</h2>
+          <dl>
+            <div>
+              <dt>Picks</dt>
+              <dd>{performance.total_predictions}</dd>
+            </div>
+            <div>
+              <dt>Wins</dt>
+              <dd>{performance.wins}</dd>
+            </div>
+            <div>
+              <dt>Losses</dt>
+              <dd>{performance.losses}</dd>
+            </div>
+            <div>
+              <dt>Ties</dt>
+              <dd>{performance.ties}</dd>
+            </div>
+            <div>
+              <dt>Pending</dt>
+              <dd>{performance.pending}</dd>
+            </div>
+            <div>
+              <dt>Win rate</dt>
+              <dd>{performance.accuracy}%</dd>
+            </div>
+            <div>
+              <dt>Winnings</dt>
+              <dd>${totalWinnings(predictions).toFixed(2)}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
 
       {loading && <p className="games-message">Loading history...</p>}
       {error && (
