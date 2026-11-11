@@ -78,4 +78,11 @@ npm run build
 ## Mac
 ```bash
 python -m pytest backend/tests
+cd frontend
+npm test
+npm run build
 ```
+
+Frontend tests use Vitest and React Testing Library. They mock the API, so the
+backend does not need to be running. Test files sit next to the components
+(`src/*.test.jsx`).
