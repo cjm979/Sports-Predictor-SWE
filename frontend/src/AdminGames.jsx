@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 
+import AddGameForm from "./AddGameForm.jsx";
+
 
 function formatStart(startsAt) {
   return new Intl.DateTimeFormat(undefined, {
@@ -58,6 +60,12 @@ function AdminGames() {
       .catch(() => setError("Unable to load games"))
       .finally(() => setLoading(false));
   }, []);
+
+  function addGame(game) {
+    setGames((current) => [game, ...current].sort((a, b) => (
+      new Date(b.starts_at) - new Date(a.starts_at) || b.id - a.id
+    )));
+  }
 
   function startEditing(game) {
     setResultEditor(null);
@@ -176,6 +184,8 @@ function AdminGames() {
         <h1>Manage Games</h1>
         <p>Review every scheduled game, its odds, and recorded result.</p>
       </header>
+
+      <AddGameForm onCreated={addGame} />
 
       {loading && <p className="games-message">Loading games...</p>}
       {error && (
