@@ -36,6 +36,15 @@ function parseOdds(odds) {
 }
 
 
+function mergeGames(games, extraGames) {
+  const ids = new Set(games.map((game) => game.id));
+
+  return [...games, ...extraGames.filter((game) => !ids.has(game.id))].sort((a, b) => (
+    new Date(b.starts_at) - new Date(a.starts_at) || b.id - a.id
+  ));
+}
+
+
 function AdminGames() {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -56,15 +65,14 @@ function AdminGames() {
         }
         return response.json();
       })
-      .then((data) => setGames(data.games))
+      // Keep any games added while this request was still loading.
+      .then((data) => setGames((current) => mergeGames(data.games, current)))
       .catch(() => setError("Unable to load games"))
       .finally(() => setLoading(false));
   }, []);
 
   function addGame(game) {
-    setGames((current) => [game, ...current].sort((a, b) => (
-      new Date(b.starts_at) - new Date(a.starts_at) || b.id - a.id
-    )));
+    setGames((current) => mergeGames(current, [game]));
   }
 
   function startEditing(game) {
