@@ -60,8 +60,10 @@ Use the generated network link to join on other devices on the same WiFi network
 ## To refresh the NFL schedule, results, and available odds:
 
 After updating an existing installation, run `flask --app backend.app init-db`
-before importing games. The upgrade protects existing complete scores. Results
-saved through the Admin page are also preserved during subsequent imports.
+before downloading a new CSV or importing games. The upgrade protects existing
+complete scores and game fields that differ from the local CSV. Games absent from
+that CSV have all editable fields protected. Later imports preserve admin-edited
+fields and results while refreshing the other fields.
 
 ```bash
 curl -L https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv \

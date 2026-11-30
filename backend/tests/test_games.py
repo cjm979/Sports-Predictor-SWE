@@ -4,6 +4,7 @@ import pytest
 
 from backend.app import app
 from backend.db import get_db, init_db
+from backend.games import GAME_FIELDS
 
 
 FIELDNAMES = [
@@ -160,6 +161,7 @@ def test_imports_2026_regular_season_games(games_database):
             "home_score": 13,
             "away_score": 10,
             "scores_manually_set": 0,
+            "manually_edited_fields": "",
         }
     ]
 
@@ -249,6 +251,52 @@ def test_reimport_corrects_imported_scores(games_database):
 
     saved = saved_games()[0]
     assert (saved["home_score"], saved["away_score"]) == (21, 20)
+
+
+@pytest.mark.parametrize("changes", [
+    {"week": 2}, {"home_team": "BUF"}, {"away_team": "MIA"},
+    {"starts_at": "2026-10-04T13:00:00-04:00"},
+    {"home_odds": -200}, {"away_odds": 180},
+    {"home_odds": None}, {"away_odds": None},
+])
+def test_reimport_preserves_only_admin_edited_fields(games_database, changes):
+    write_games(games_database, [game()])
+    assert app.test_cli_runner().invoke(args=["import-games"]).exit_code == 0
+    original = saved_games()[0]
+    with app.app_context():
+        database = get_db()
+        database.execute(
+            """
+            INSERT INTO users (id, username, email, password_hash, is_admin)
+            VALUES (1, 'admin', 'admin@example.com', 'unused', 1)
+            """
+        )
+        database.commit()
+
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session["user_id"] = 1
+    # The browser submits every editable field, including unchanged values.
+    payload = {field: original[field] for field in GAME_FIELDS}
+    response = client.patch("/api/admin/games/1", json={**payload, **changes})
+    assert response.status_code == 200
+
+    write_games(games_database, [game(
+        week="3", home_team="GB", away_team="SF",
+        gameday="2026-10-11", gametime="16:25",
+        home_moneyline="-180", away_moneyline="160", home_score="21",
+    )])
+    assert app.test_cli_runner().invoke(args=["import-games"]).exit_code == 0
+    saved = saved_games()[0]
+    expected = {
+        "week": 3, "home_team": "GB", "away_team": "SF",
+        "starts_at": "2026-10-11T16:25:00-04:00",
+        "home_odds": -180.0, "away_odds": 160.0,
+        **changes,
+    }
+    assert {field: saved[field] for field in GAME_FIELDS} == expected
+    assert saved["home_score"] == 21
+    assert set(saved["manually_edited_fields"].split(",")) == set(changes)
 
 
 def test_lists_upcoming_games_in_start_time_order(games_database):

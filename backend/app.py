@@ -8,7 +8,7 @@ from flask import Flask, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from backend.db import get_db, init_app
-from backend.games import init_app as init_games
+from backend.games import GAME_FIELDS, init_app as init_games
 
 
 app = Flask(__name__)
@@ -24,15 +24,6 @@ app.config["GAMES_FILE"] = (
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev")
 init_app(app)
 init_games(app)
-
-GAME_FIELDS = (
-    "week",
-    "home_team",
-    "away_team",
-    "starts_at",
-    "home_odds",
-    "away_odds",
-)
 
 
 def public_user(user):
@@ -278,7 +269,8 @@ def update_game(game_id):
             home_odds,
             away_odds,
             home_score,
-            away_score
+            away_score,
+            manually_edited_fields
         FROM games
         WHERE id = ?
         """,
@@ -351,6 +343,13 @@ def update_game(game_id):
         if existing_prediction is not None:
             return jsonify(error="Teams cannot be changed after picks exist"), 409
 
+    edited_fields = set(current_game["manually_edited_fields"].split(","))
+    edited_fields.discard("")
+    edited_fields.update(
+        field for field in GAME_FIELDS
+        if game_values[field] != current_game[field]
+    )
+
     database.execute(
         """
         UPDATE games
@@ -360,7 +359,8 @@ def update_game(game_id):
             away_team = ?,
             starts_at = ?,
             home_odds = ?,
-            away_odds = ?
+            away_odds = ?,
+            manually_edited_fields = ?
         WHERE id = ?
         """,
         (
@@ -370,6 +370,7 @@ def update_game(game_id):
             game_values["starts_at"],
             game_values["home_odds"],
             game_values["away_odds"],
+            ",".join(sorted(edited_fields)),
             game_id,
         ),
     )

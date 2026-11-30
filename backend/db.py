@@ -70,6 +70,16 @@ def init_db():
                 """
             )
 
+    if "manually_edited_fields" not in game_columns:
+        from backend.games import protect_existing_game_edits
+
+        with database:
+            database.execute("BEGIN")
+            database.execute(
+                "ALTER TABLE games ADD COLUMN manually_edited_fields TEXT NOT NULL DEFAULT ''"
+            )
+            protect_existing_game_edits(database, current_app.config["GAMES_FILE"])
+
 
 @click.command("init-db")
 @with_appcontext
