@@ -158,6 +158,7 @@ select:focus-visible {
 .auth-form input,
 .profile-form input,
 .admin-edit-form input,
+.admin-edit-form select,
 .team-select select {
   width: 100%;
   padding: 11px 12px;
@@ -170,6 +171,7 @@ select:focus-visible {
 .auth-form input:focus,
 .profile-form input:focus,
 .admin-edit-form input:focus,
+.admin-edit-form select:focus,
 .team-select select:focus {
   border-color: #2563eb;
 }
@@ -389,6 +391,19 @@ select:focus-visible {
 
 .admin-edit-row td {
   background: #f8fafc;
+}
+
+.admin-add-game {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid #dce3ee;
+  background: #f8fafc;
+}
+
+.admin-add-game h2 {
+  margin: 0;
+  font-size: 1rem;
 }
 
 .admin-edit-form {

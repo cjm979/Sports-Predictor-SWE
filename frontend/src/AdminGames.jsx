@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 
+import AddGameForm from "./AddGameForm.jsx";
+
 
 function formatStart(startsAt) {
   return new Intl.DateTimeFormat(undefined, {
@@ -34,6 +36,15 @@ function parseOdds(odds) {
 }
 
 
+function mergeGames(games, extraGames) {
+  const ids = new Set(games.map((game) => game.id));
+
+  return [...games, ...extraGames.filter((game) => !ids.has(game.id))].sort((a, b) => (
+    new Date(b.starts_at) - new Date(a.starts_at) || b.id - a.id
+  ));
+}
+
+
 function AdminGames() {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -54,10 +65,15 @@ function AdminGames() {
         }
         return response.json();
       })
-      .then((data) => setGames(data.games))
+      // Keep any games added while this request was still loading.
+      .then((data) => setGames((current) => mergeGames(data.games, current)))
       .catch(() => setError("Unable to load games"))
       .finally(() => setLoading(false));
   }, []);
+
+  function addGame(game) {
+    setGames((current) => mergeGames(current, [game]));
+  }
 
   function startEditing(game) {
     setResultEditor(null);
@@ -176,6 +192,8 @@ function AdminGames() {
         <h1>Manage Games</h1>
         <p>Review every scheduled game, its odds, and recorded result.</p>
       </header>
+
+      <AddGameForm onCreated={addGame} />
 
       {loading && <p className="games-message">Loading games...</p>}
       {error && (
