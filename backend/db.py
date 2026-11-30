@@ -51,6 +51,25 @@ def init_db():
         database.execute("ALTER TABLE predictions ADD COLUMN selected_odds REAL")
         database.commit()
 
+    game_columns = {
+        column["name"]
+        for column in database.execute("PRAGMA table_info(games)").fetchall()
+    }
+
+    if "scores_manually_set" not in game_columns:
+        with database:
+            database.execute("BEGIN")
+            database.execute(
+                "ALTER TABLE games ADD COLUMN scores_manually_set INTEGER NOT NULL DEFAULT 0"
+            )
+            # Older scores have no provenance, so preserve existing complete results.
+            database.execute(
+                """
+                UPDATE games SET scores_manually_set = 1
+                WHERE home_score IS NOT NULL AND away_score IS NOT NULL
+                """
+            )
+
 
 @click.command("init-db")
 @with_appcontext

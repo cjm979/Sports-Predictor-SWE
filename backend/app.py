@@ -436,7 +436,7 @@ def update_game_result(game_id):
     database.execute(
         """
         UPDATE games
-        SET home_score = ?, away_score = ?
+        SET home_score = ?, away_score = ?, scores_manually_set = 1
         WHERE id = ?
         """,
         (home_score, away_score, game_id),

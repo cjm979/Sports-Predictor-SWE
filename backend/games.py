@@ -57,8 +57,10 @@ def import_games(database, csv_path):
                     starts_at = excluded.starts_at,
                     home_odds = excluded.home_odds,
                     away_odds = excluded.away_odds,
-                    home_score = excluded.home_score,
-                    away_score = excluded.away_score
+                    home_score = CASE WHEN games.scores_manually_set = 1
+                        THEN games.home_score ELSE excluded.home_score END,
+                    away_score = CASE WHEN games.scores_manually_set = 1
+                        THEN games.away_score ELSE excluded.away_score END
                 """,
                 (
                     row["game_id"],

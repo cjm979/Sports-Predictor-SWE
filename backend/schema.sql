@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS games (
     home_odds REAL,
     away_odds REAL,
     home_score INTEGER,
-    away_score INTEGER
+    away_score INTEGER,
+    scores_manually_set INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS predictions (

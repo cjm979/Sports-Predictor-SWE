@@ -159,6 +159,7 @@ def test_imports_2026_regular_season_games(games_database):
             "away_odds": 140.0,
             "home_score": 13,
             "away_score": 10,
+            "scores_manually_set": 0,
         }
     ]
 
@@ -196,6 +197,58 @@ def test_reimport_updates_existing_game(games_database):
     assert result.exit_code == 0
     assert len(saved_games()) == 1
     assert saved_games()[0]["home_score"] == 21
+
+
+@pytest.mark.parametrize("source_scores", [("", ""), ("31", "28")])
+def test_reimport_preserves_admin_score_corrections(games_database, source_scores):
+    source_game = game(gameday="2000-09-09", home_score="", away_score="")
+    write_games(games_database, [source_game])
+    assert app.test_cli_runner().invoke(args=["import-games"]).exit_code == 0
+
+    with app.app_context():
+        database = get_db()
+        admin = database.execute(
+            """
+            INSERT INTO users (username, email, password_hash, is_admin)
+            VALUES ('admin', 'admin@example.com', 'unused', 1)
+            """
+        )
+        database.commit()
+        admin_id = admin.lastrowid
+
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session["user_id"] = admin_id
+
+    for scores in (
+        {"home_score": 24, "away_score": 17},
+        {"home_score": 0, "away_score": 27},
+    ):
+        response = client.patch("/api/admin/games/1/result", json=scores)
+        assert response.status_code == 200
+
+    write_games(games_database, [{
+        **source_game,
+        "home_score": source_scores[0],
+        "away_score": source_scores[1],
+    }])
+    assert app.test_cli_runner().invoke(args=["import-games"]).exit_code == 0
+
+    saved = saved_games()[0]
+    assert (saved["home_score"], saved["away_score"]) == (0, 27)
+    result = client.get("/api/games/results").get_json()["games"][0]
+    assert (result["home_score"], result["away_score"]) == (0, 27)
+
+
+def test_reimport_corrects_imported_scores(games_database):
+    write_games(games_database, [game()])
+    assert app.test_cli_runner().invoke(args=["import-games"]).exit_code == 0
+
+    write_games(games_database, [game(home_score="21", away_score="20")])
+    assert app.test_cli_runner().invoke(args=["import-games"]).exit_code == 0
+
+    saved = saved_games()[0]
+    assert (saved["home_score"], saved["away_score"]) == (21, 20)
 
 
 def test_lists_upcoming_games_in_start_time_order(games_database):
