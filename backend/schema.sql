@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS predictions (
     user_id INTEGER NOT NULL,
     game_id INTEGER NOT NULL,
     predicted_winner TEXT NOT NULL,
+    stake_cents INTEGER NOT NULL DEFAULT 0,
     selected_odds REAL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (user_id, game_id),
@@ -42,4 +43,11 @@ CREATE TABLE IF NOT EXISTS house_predictions (
     selected_odds REAL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (game_id) REFERENCES games (id)
+);
+
+CREATE TABLE IF NOT EXISTS wallet_deposits (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    request_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    PRIMARY KEY (user_id, request_id)
 );

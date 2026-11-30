@@ -361,18 +361,19 @@ def test_game_result_returns_not_found(client):
     assert response.get_json() == {"error": "Game not found"}
 
 
-def test_game_result_rejects_game_before_kickoff(client):
+def test_admin_can_record_and_edit_result_before_kickoff(client):
     register_and_login(client, is_admin=True)
     game = {**valid_game(), "starts_at": "2099-10-04T13:00:00-04:00"}
     client.post("/api/admin/games", json=game)
 
-    response = client.patch(
-        "/api/admin/games/1/result",
-        json={"home_score": 24, "away_score": 17},
-    )
-
-    assert response.status_code == 409
-    assert response.get_json() == {"error": "Game has not started"}
+    for home, away in [(24, 17), (20, 27)]:
+        response = client.patch(
+            "/api/admin/games/1/result",
+            json={"home_score": home, "away_score": away},
+        )
+        assert response.status_code == 200
+        result = response.get_json()["game"]
+        assert (result["home_score"], result["away_score"]) == (home, away)
 
 
 @pytest.mark.parametrize(

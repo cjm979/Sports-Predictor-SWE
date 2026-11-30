@@ -45,7 +45,7 @@ function mergeGames(games, extraGames) {
 }
 
 
-function AdminGames() {
+function AdminGames({ onResultSaved }) {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -178,6 +178,7 @@ function AdminGames() {
         game.id === data.game.id ? data.game : game
       )));
       stopResultEditing();
+      onResultSaved?.();
     } catch (saveError) {
       setResultError(saveError.message || "Unable to save result");
     } finally {

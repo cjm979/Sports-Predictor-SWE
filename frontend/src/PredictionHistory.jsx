@@ -1,3 +1,4 @@
+import { formatMoney } from "./money.js";
 import { useEffect, useState } from "react";
 import useKickoffTime from "./useKickoffTime.js";
 
@@ -20,13 +21,13 @@ function formatOdds(odds) {
 }
 
 
-function formatPayout(payout, outcome) {
+function formatPayout(payout) {
   if (payout === null) {
     return "—";
   }
 
-  const amount = Number(payout).toFixed(2);
-  return outcome === "won" ? `+$${amount}` : `$${amount}`;
+  const amount = formatMoney(Math.round(payout * 100));
+  return payout > 0 ? `+${amount}` : amount;
 }
 
 
@@ -43,7 +44,7 @@ function resultText(prediction) {
 
 function totalWinnings(predictions) {
   return predictions.reduce(
-    (total, prediction) => total + (prediction.payout ?? 0),
+    (total, prediction) => total + Math.round((prediction.payout ?? 0) * 100),
     0,
   );
 }
@@ -144,7 +145,7 @@ function PredictionHistory({ refreshKey }) {
       <header className="page-heading">
         <p className="section-label">Your picks</p>
         <h1>My Picks</h1>
-        <p>Review your submitted predictions and their outcomes.</p>
+        <p>Winnings include profits and losses on settled wagers. Free picks count toward your record.</p>
       </header>
 
       {performanceError && (
@@ -182,7 +183,7 @@ function PredictionHistory({ refreshKey }) {
             </div>
             <div>
               <dt>Winnings</dt>
-              <dd>${totalWinnings(predictions).toFixed(2)}</dd>
+              <dd>{formatMoney(totalWinnings(predictions))}</dd>
             </div>
           </dl>
         </section>
@@ -208,7 +209,8 @@ function PredictionHistory({ refreshKey }) {
                 <th scope="col">Pick</th>
                 <th scope="col">Odds</th>
                 <th scope="col">Result</th>
-                <th scope="col">Payout</th>
+                <th scope="col">Wager</th>
+                <th scope="col">Net result</th>
               </tr>
             </thead>
             <tbody>
@@ -267,8 +269,9 @@ function PredictionHistory({ refreshKey }) {
                         {resultText(prediction)}
                       </span>
                     </td>
+                    <td>{prediction.stake_cents ? formatMoney(prediction.stake_cents) : "Free pick"}</td>
                     <td className="payout-cell">
-                      {formatPayout(prediction.payout, prediction.outcome)}
+                      {formatPayout(prediction.payout)}
                     </td>
                   </tr>
                 );

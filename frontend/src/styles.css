@@ -49,6 +49,24 @@ select:focus-visible {
   padding: 0 max(24px, calc((100vw - 1120px) / 2));
 }
 
+.header-balance {
+  display: flex;
+  gap: 14px;
+}
+
+.header-balance > div {
+  display: grid;
+  justify-items: end;
+  color: #172033;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.header-balance span {
+  color: #58647a;
+  font-size: 0.8rem;
+}
+
 .site-header nav {
   display: flex;
   align-items: stretch;
@@ -452,13 +470,8 @@ select:focus-visible {
 .odds-cell,
 .result,
 .payout-cell,
-.house-pick,
 .saved-pick {
   white-space: nowrap;
-}
-
-.house-pick {
-  font-weight: 600;
 }
 
 .table-note {
@@ -477,6 +490,17 @@ select:focus-visible {
 .odds-cell,
 .payout-cell {
   font-variant-numeric: tabular-nums;
+}
+
+.wager-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.wager-field input {
+  width: 8rem;
+  padding: 6px;
 }
 
 .table-actions {
@@ -628,15 +652,26 @@ select:focus-visible {
   font-size: 0.9rem;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1040px) {
   .site-header {
-    align-items: flex-start;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px;
     padding: 14px 20px 0;
   }
 
+  .header-balance {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .site-header .brand-button {
+    justify-self: start;
+  }
+
   .site-header nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
     width: 100%;
     overflow-x: auto;
   }
@@ -653,6 +688,9 @@ select:focus-visible {
     left: 10px;
   }
 
+}
+
+@media (max-width: 720px) {
   .site-main {
     width: min(calc(100% - 32px), 1120px);
     padding-top: 30px;

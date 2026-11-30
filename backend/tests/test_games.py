@@ -304,6 +304,8 @@ def test_lists_upcoming_games_in_start_time_order(games_database):
     save_game("later", "2099-09-17T13:00:00-04:00", 2, -130, 120)
     save_game("earlier", "2099-09-10T13:00:00-04:00", 1, -110, 100)
 
+    save_completed_game("early-result", "SEA", "NE", 0, 0, "2099-09-12T13:00:00-04:00")
+
     response = app.test_client().get("/api/games")
 
     assert response.status_code == 200

@@ -8,12 +8,12 @@ import { mockFetch } from "./test/mockFetch.js";
 const predictions = [
   {
     id: 1, week: 8, away_team: "CAR", home_team: "GB", predicted_winner: "GB",
-    selected_odds: -158, outcome: "won", payout: 63.29, away_score: 20, home_score: 27,
+    selected_odds: -158, outcome: "won", stake_cents: 10000, payout: 63.29, away_score: 20, home_score: 27,
     starts_at: "2026-10-29T20:15:00-04:00",
   },
   {
     id: 2, week: 8, away_team: "BAL", home_team: "BUF", predicted_winner: "BUF",
-    selected_odds: -146, outcome: "lost", payout: 0, away_score: 24, home_score: 17,
+    selected_odds: -146, outcome: "lost", stake_cents: 10000, payout: -100, away_score: 24, home_score: 17,
     starts_at: "2026-11-01T13:00:00-05:00",
   },
 ];
@@ -42,7 +42,7 @@ describe("PredictionHistory record summary", () => {
     expect(recordValue("Wins")).toHaveTextContent("1");
     expect(recordValue("Losses")).toHaveTextContent("1");
     expect(recordValue("Win rate")).toHaveTextContent("50%");
-    expect(recordValue("Winnings")).toHaveTextContent("$63.29");
+    expect(recordValue("Winnings")).toHaveTextContent("-$36.71");
   });
 
   it("hides the summary when the user has no picks", async () => {

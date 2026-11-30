@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import { parseCents } from "./money.js";
 import useKickoffTime from "./useKickoffTime.js";
 
 
 function formatOdds(odds) {
-  if (odds === null) {
+  if (!odds) {
     return "TBD";
   }
 
@@ -24,6 +25,7 @@ function formatStart(startsAt) {
 
 
 function UpcomingGames({ onPredictionSubmitted }) {
+  const [wagers, setWagers] = useState({});
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -32,10 +34,6 @@ function UpcomingGames({ onPredictionSubmitted }) {
   const [predictionErrors, setPredictionErrors] = useState({});
   const [predictionsLoading, setPredictionsLoading] = useState(true);
   const [predictionLoadError, setPredictionLoadError] = useState("");
-  const [housePredictions, setHousePredictions] = useState({});
-  const [housePredictionError, setHousePredictionError] = useState("");
-  const [housePerformance, setHousePerformance] = useState(null);
-  const [housePerformanceError, setHousePerformanceError] = useState("");
   const now = useKickoffTime(games);
 
   useEffect(() => {
@@ -71,35 +69,6 @@ function UpcomingGames({ onPredictionSubmitted }) {
         setPredictionLoadError("Unable to load saved predictions");
       })
       .finally(() => setPredictionsLoading(false));
-
-    fetch("/api/house-predictions")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("House predictions request failed");
-        }
-        return response.json();
-      })
-      .then((data) => {
-        setHousePredictions(
-          Object.fromEntries(
-            data.house_predictions.map((prediction) => [
-              prediction.game_id,
-              prediction.predicted_winner,
-            ]),
-          ),
-        );
-      })
-      .catch(() => setHousePredictionError("Unable to load House picks"));
-
-    fetch("/api/house-predictions/performance")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("House performance request failed");
-        }
-        return response.json();
-      })
-      .then((data) => setHousePerformance(data.performance))
-      .catch(() => setHousePerformanceError("Unable to load House record"));
   }, []);
 
   async function submitPrediction(game, team) {
@@ -108,6 +77,11 @@ function UpcomingGames({ onPredictionSubmitted }) {
     }
 
     const gameId = game.id;
+    const stake = parseCents(wagers[gameId] || "0");
+    if (stake === null) {
+      setPredictionErrors((current) => ({ ...current, [gameId]: "Enter a valid wager with up to two decimal places." }));
+      return;
+    }
     setSubmittingGameId(gameId);
     setPredictionErrors((current) => ({ ...current, [gameId]: "" }));
 
@@ -115,7 +89,7 @@ function UpcomingGames({ onPredictionSubmitted }) {
       const response = await fetch("/api/predictions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game_id: gameId, predicted_winner: team }),
+        body: JSON.stringify({ game_id: gameId, predicted_winner: team, stake_cents: stake }),
       });
       const data = await response.json();
 
@@ -143,7 +117,7 @@ function UpcomingGames({ onPredictionSubmitted }) {
       <header className="page-heading">
         <p className="section-label">NFL schedule</p>
         <h1>Games</h1>
-        <p>Choose the team you expect to win each upcoming game.</p>
+        <p>Choose a team to submit your pick. Optionally enter a wager first. The amount is held until the result, and a tie returns it.</p>
       </header>
 
       {loading && <p className="games-message">Loading games...</p>}
@@ -156,43 +130,6 @@ function UpcomingGames({ onPredictionSubmitted }) {
         <p className="feedback feedback--error" role="alert">
           {predictionLoadError}. You can still view upcoming games.
         </p>
-      )}
-      {housePredictionError && (
-        <p className="feedback feedback--error" role="alert">
-          {housePredictionError}. You can still view upcoming games.
-        </p>
-      )}
-      {housePerformanceError && (
-        <p className="feedback feedback--error" role="alert">
-          {housePerformanceError}. You can still view upcoming games.
-        </p>
-      )}
-      {housePerformance && (
-        <section className="house-record" aria-labelledby="house-record-heading">
-          <h2 id="house-record-heading">House record</h2>
-          <dl>
-            <div>
-              <dt>Wins</dt>
-              <dd>{housePerformance.wins}</dd>
-            </div>
-            <div>
-              <dt>Losses</dt>
-              <dd>{housePerformance.losses}</dd>
-            </div>
-            <div>
-              <dt>Ties</dt>
-              <dd>{housePerformance.ties}</dd>
-            </div>
-            <div>
-              <dt>Pending</dt>
-              <dd>{housePerformance.pending}</dd>
-            </div>
-            <div>
-              <dt>Accuracy</dt>
-              <dd>{housePerformance.accuracy}%</dd>
-            </div>
-          </dl>
-        </section>
       )}
       {!loading && !error && games.length === 0 && (
         <p className="games-message">No upcoming games available.</p>
@@ -207,7 +144,6 @@ function UpcomingGames({ onPredictionSubmitted }) {
                 <th scope="col">Matchup</th>
                 <th scope="col">Away odds</th>
                 <th scope="col">Home odds</th>
-                <th scope="col">House pick</th>
                 <th scope="col">Pick</th>
               </tr>
             </thead>
@@ -225,30 +161,42 @@ function UpcomingGames({ onPredictionSubmitted }) {
                   </td>
                   <td className="odds-cell">{formatOdds(game.away_odds)}</td>
                   <td className="odds-cell">{formatOdds(game.home_odds)}</td>
-                  <td className="house-pick">
-                    {housePredictions[game.id] ?? "No pick"}
-                  </td>
                   <td className="pick-cell">
                     {predictions[game.id] ? (
                       <span className="saved-pick" aria-live="polite">
                         {predictions[game.id]} selected
                       </span>
                     ) : (
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          onClick={() => submitPrediction(game, game.away_team)}
-                          disabled={submittingGameId !== null || predictionsLoading || Date.parse(game.starts_at) <= now}
-                        >
-                          {game.away_team}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => submitPrediction(game, game.home_team)}
-                          disabled={submittingGameId !== null || predictionsLoading || Date.parse(game.starts_at) <= now}
-                        >
-                          {game.home_team}
-                        </button>
+                      <div>
+                        {(!game.home_odds || !game.away_odds) && (
+                          <span className="table-note">
+                            {game.home_odds || game.away_odds
+                              ? "Teams with TBD odds accept free picks only."
+                              : "Free picks only until odds are available."}
+                          </span>
+                        )}
+                        <label className="wager-field">Wager ($)
+                          <input type="number" min="0" step="0.01" max="1000000" placeholder="0.00"
+                            aria-label={`Wager for ${game.away_team} at ${game.home_team}`}
+                            value={wagers[game.id] ?? ""} disabled={(!game.away_odds && !game.home_odds) || submittingGameId !== null || Date.parse(game.starts_at) <= now}
+                            onChange={(event) => setWagers({ ...wagers, [game.id]: event.target.value })} />
+                        </label>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            onClick={() => submitPrediction(game, game.away_team)}
+                            disabled={(!game.away_odds && Number(wagers[game.id]) > 0) || submittingGameId !== null || predictionsLoading || Date.parse(game.starts_at) <= now}
+                          >
+                            {game.away_team}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => submitPrediction(game, game.home_team)}
+                            disabled={(!game.home_odds && Number(wagers[game.id]) > 0) || submittingGameId !== null || predictionsLoading || Date.parse(game.starts_at) <= now}
+                          >
+                            {game.home_team}
+                          </button>
+                        </div>
                       </div>
                     )}
                     {!predictions[game.id] && Date.parse(game.starts_at) <= now && (

@@ -47,6 +47,10 @@ def init_db():
         for column in database.execute("PRAGMA table_info(predictions)").fetchall()
     }
 
+    if "stake_cents" not in prediction_columns:
+        database.execute("ALTER TABLE predictions ADD COLUMN stake_cents INTEGER NOT NULL DEFAULT 0")
+        database.commit()
+
     if "selected_odds" not in prediction_columns:
         database.execute("ALTER TABLE predictions ADD COLUMN selected_odds REAL")
         database.commit()

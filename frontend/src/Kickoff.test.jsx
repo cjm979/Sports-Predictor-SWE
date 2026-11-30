@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import UpcomingGames from "./UpcomingGames.jsx";
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 
-async function openPage(Page, time) {
+async function openPage(Page, time, schedule = games) {
   vi.useFakeTimers();
   vi.setSystemTime(time);
   const predictions = Page === PredictionHistory ? games.map((game) => ({
@@ -35,11 +35,9 @@ async function openPage(Page, time) {
     home_score: null, away_score: null,
   })) : [];
   const fetchMock = mockFetch({
-    "/api/games": { games },
+    "/api/games": { games: schedule },
     "/api/predictions": { predictions },
     "/api/predictions/performance": { performance: { total_predictions: 0 } },
-    "/api/house-predictions": { house_predictions: [] },
-    "/api/house-predictions/performance": { performance: null },
   });
   await act(async () => {
     render(<Page refreshKey={0} onPredictionSubmitted={vi.fn()} />);
@@ -97,4 +95,17 @@ describe("Prediction kickoff cutoff", () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+
+it("keeps free picks available and limits wagers to teams with odds", async () => {
+  await openPage(UpcomingGames, kickoff - 1000, [
+    { ...games[0], away_odds: null },
+    { ...games[1], home_odds: null, away_odds: null },
+  ]);
+  expect(screen.getByRole("button", { name: "NE" })).toBeEnabled();
+  expect(screen.getByLabelText("Wager for DAL at GB")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Wager for NE at SEA"), { target: { value: "10" } });
+  expect(screen.getByRole("button", { name: "NE" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "SEA" })).toBeEnabled();
 });

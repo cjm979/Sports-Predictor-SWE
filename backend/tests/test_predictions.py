@@ -335,6 +335,7 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "game_id": second_game_id,
             "predicted_winner": "NE",
             "selected_odds": 100.0,
+            "stake_cents": 0,
             "outcome": "pending",
             "payout": None,
             "sport": "NFL",
@@ -350,8 +351,9 @@ def test_lists_predictions_with_game_details_newest_first(client):
             "game_id": first_game_id,
             "predicted_winner": "SEA",
             "selected_odds": -110.0,
+            "stake_cents": 0,
             "outcome": "won",
-            "payout": 90.91,
+            "payout": 0,
             "sport": "NFL",
             "week": 1,
             "home_team": "SEA",
@@ -376,10 +378,10 @@ def test_lists_predictions_with_game_details_newest_first(client):
     [
         (21, 17, "SEA", -110, 100, "won", 90.91),
         (17, 21, "NE", -110, 150, "won", 150.0),
-        (21, 17, "NE", -110, 100, "lost", 0.0),
+        (21, 17, "NE", -110, 100, "lost", -100.0),
         (21, 21, "SEA", -110, 100, "tied", 0.0),
         (None, None, "SEA", -110, 100, "pending", None),
-        (21, 17, "SEA", None, 100, "won", None),
+        (21, 17, "SEA", None, 100, "won", 0.0),
     ],
 )
 def test_history_includes_prediction_outcome_and_payout(
@@ -393,17 +395,31 @@ def test_history_includes_prediction_outcome_and_payout(
     payout,
 ):
     log_in(client)
-    game_id = add_game(
-        home_score=home_score,
-        away_score=away_score,
-        home_odds=home_odds,
-        away_odds=away_odds,
-    )
-    client.post(
+    deposit = {"amount_cents": 10000, "request_id": "deposit-1"}
+    for _ in range(2):
+        assert client.post("/api/wallet", json=deposit).get_json()["balance_cents"] == 10000
+    stake = 10000 if home_odds else 0
+    game_id = add_game(home_odds=home_odds, away_odds=away_odds)
+    result = client.post(
         "/api/predictions",
-        json={"game_id": game_id, "predicted_winner": predicted_winner},
+        json={"game_id": game_id, "predicted_winner": predicted_winner, "stake_cents": stake},
     )
+    assert result.status_code == 201
+    assert client.get("/api/wallet").get_json() == {
+        "balance_cents": 10000 - stake, "pending_cents": stake,
+    }
 
+    with app.app_context():
+        database = get_db()
+        database.execute(
+            "UPDATE games SET home_score = ?, away_score = ? WHERE id = ?",
+            (home_score, away_score, game_id),
+        )
+        database.commit()
+    expected = 10000 - stake if payout is None else 10000 + round(payout * 100)
+    assert client.get("/api/wallet").get_json() == {
+        "balance_cents": expected, "pending_cents": stake if payout is None else 0,
+    }
     prediction = client.get("/api/predictions").get_json()["predictions"][0]
 
     assert prediction["outcome"] == outcome
@@ -501,3 +517,19 @@ def test_performance_requires_authentication(client):
 
     assert response.status_code == 401
     assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_wager_requires_available_funds_and_valid_odds(client):
+    assert client.get("/api/wallet").status_code == 401
+    log_in(client)
+    game_id = add_game(home_odds=None)
+    wager = {"game_id": game_id, "predicted_winner": "NE", "stake_cents": 2500}
+    assert client.post("/api/predictions", json=wager).status_code == 409
+    assert client.post("/api/wallet", json={"amount_cents": -100, "request_id": "bad"}).status_code == 400
+    client.post("/api/wallet", json={"amount_cents": 2500, "request_id": "funds"})
+    assert client.post("/api/predictions", json={**wager, "predicted_winner": "SEA"}).status_code == 409
+    assert client.post("/api/predictions", json=wager).status_code == 201
+    assert client.get("/api/wallet").get_json()["balance_cents"] == 0
+    client.post("/api/logout")
+    log_in(client, username="other", email="other@example.com")
+    assert client.get("/api/wallet").get_json()["balance_cents"] == 0
