@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import useKickoffTime from "./useKickoffTime.js";
 
 
 function formatOdds(odds) {
@@ -35,6 +36,7 @@ function UpcomingGames({ onPredictionSubmitted }) {
   const [housePredictionError, setHousePredictionError] = useState("");
   const [housePerformance, setHousePerformance] = useState(null);
   const [housePerformanceError, setHousePerformanceError] = useState("");
+  const now = useKickoffTime(games);
 
   useEffect(() => {
     fetch("/api/games")
@@ -100,7 +102,12 @@ function UpcomingGames({ onPredictionSubmitted }) {
       .catch(() => setHousePerformanceError("Unable to load House record"));
   }, []);
 
-  async function submitPrediction(gameId, team) {
+  async function submitPrediction(game, team) {
+    if (Date.parse(game.starts_at) <= Date.now()) {
+      return;
+    }
+
+    const gameId = game.id;
     setSubmittingGameId(gameId);
     setPredictionErrors((current) => ({ ...current, [gameId]: "" }));
 
@@ -230,19 +237,22 @@ function UpcomingGames({ onPredictionSubmitted }) {
                       <div className="table-actions">
                         <button
                           type="button"
-                          onClick={() => submitPrediction(game.id, game.away_team)}
-                          disabled={submittingGameId !== null || predictionsLoading}
+                          onClick={() => submitPrediction(game, game.away_team)}
+                          disabled={submittingGameId !== null || predictionsLoading || Date.parse(game.starts_at) <= now}
                         >
                           {game.away_team}
                         </button>
                         <button
                           type="button"
-                          onClick={() => submitPrediction(game.id, game.home_team)}
-                          disabled={submittingGameId !== null || predictionsLoading}
+                          onClick={() => submitPrediction(game, game.home_team)}
+                          disabled={submittingGameId !== null || predictionsLoading || Date.parse(game.starts_at) <= now}
                         >
                           {game.home_team}
                         </button>
                       </div>
+                    )}
+                    {!predictions[game.id] && Date.parse(game.starts_at) <= now && (
+                      <span className="table-note">Game started</span>
                     )}
                     {submittingGameId === game.id && (
                       <span className="table-note" aria-live="polite">

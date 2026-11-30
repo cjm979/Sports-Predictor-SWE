@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import useKickoffTime from "./useKickoffTime.js";
 
 
 function formatStart(startsAt) {
@@ -48,10 +49,10 @@ function totalWinnings(predictions) {
 }
 
 
-function canEditPrediction(prediction) {
+function canEditPrediction(prediction, now) {
   return (
     prediction.outcome === "pending"
-    && new Date(prediction.starts_at) > new Date()
+    && Date.parse(prediction.starts_at) > now
   );
 }
 
@@ -64,6 +65,7 @@ function PredictionHistory({ refreshKey }) {
   const [updateErrors, setUpdateErrors] = useState({});
   const [performance, setPerformance] = useState(null);
   const [performanceError, setPerformanceError] = useState("");
+  const now = useKickoffTime(predictions);
 
   useEffect(() => {
     setLoading(true);
@@ -97,7 +99,12 @@ function PredictionHistory({ refreshKey }) {
       });
   }, [refreshKey]);
 
-  async function updatePrediction(predictionId, team) {
+  async function updatePrediction(prediction, team) {
+    if (!canEditPrediction(prediction, Date.now())) {
+      return;
+    }
+
+    const predictionId = prediction.id;
     setUpdatingPredictionId(predictionId);
     setUpdateErrors((current) => ({ ...current, [predictionId]: "" }));
 
@@ -207,7 +214,7 @@ function PredictionHistory({ refreshKey }) {
             <tbody>
               {predictions.map((prediction) => {
                 const isUpdating = updatingPredictionId === prediction.id;
-                const canEdit = canEditPrediction(prediction);
+                const canEdit = canEditPrediction(prediction, now);
 
                 return (
                   <tr key={prediction.id}>
@@ -237,7 +244,7 @@ function PredictionHistory({ refreshKey }) {
                                   key={team}
                                   aria-pressed={isSelected}
                                   disabled={isUpdating || isSelected}
-                                  onClick={() => updatePrediction(prediction.id, team)}
+                                  onClick={() => updatePrediction(prediction, team)}
                                 >
                                   {team}
                                 </button>
