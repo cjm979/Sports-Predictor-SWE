@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from backend.app import app
@@ -533,3 +535,122 @@ def test_wager_requires_available_funds_and_valid_odds(client):
     client.post("/api/logout")
     log_in(client, username="other", email="other@example.com")
     assert client.get("/api/wallet").get_json()["balance_cents"] == 0
+
+
+@pytest.fixture
+def pending_pick(client):
+    log_in(client)
+    client.post("/api/wallet", json={"amount_cents": 10000, "request_id": "funds"})
+    response = client.post("/api/predictions", json={
+        "game_id": add_game(), "predicted_winner": "SEA", "stake_cents": 2500,
+    })
+    assert response.status_code == 201
+    return response.get_json()["prediction"]
+
+
+def test_cancellation_requires_authentication(client):
+    response = client.delete("/api/predictions/1")
+    assert response.status_code == 401
+    assert response.get_json() == {"error": "Authentication required"}
+
+
+def test_cancels_free_pick_and_removes_it_from_history_and_performance(client):
+    log_in(client)
+    pick = client.post("/api/predictions", json={
+        "game_id": add_game(), "predicted_winner": "NE",
+    }).get_json()["prediction"]
+    response = client.delete(f"/api/predictions/{pick['id']}")
+    assert response.status_code == 200
+    assert response.get_json() == {"message": "Prediction canceled"}
+    assert client.get("/api/predictions").get_json() == {"predictions": []}
+    assert client.get("/api/predictions/performance").get_json()["performance"]["total_predictions"] == 0
+    assert client.get("/api/wallet").get_json() == {"balance_cents": 0, "pending_cents": 0}
+
+
+def test_cancellation_releases_only_its_wager_and_allows_a_new_pick(client, pending_pick):
+    second_game = add_game(source_id="second")
+    assert client.post("/api/predictions", json={
+        "game_id": second_game, "predicted_winner": "NE", "stake_cents": 1500,
+    }).status_code == 201
+    assert client.get("/api/wallet").get_json() == {"balance_cents": 6000, "pending_cents": 4000}
+
+    response = client.delete(f"/api/predictions/{pending_pick['id']}")
+    assert response.status_code == 200
+    released = {"balance_cents": 8500, "pending_cents": 1500}
+    assert client.get("/api/wallet").get_json() == released
+    remaining = client.get("/api/predictions").get_json()["predictions"]
+    assert [pick["game_id"] for pick in remaining] == [second_game]
+
+    assert client.delete(f"/api/predictions/{pending_pick['id']}").status_code == 404
+    assert client.get("/api/wallet").get_json() == released
+    with app.app_context():
+        assert get_db().execute("SELECT SUM(amount_cents) FROM wallet_deposits").fetchone()[0] == 10000
+
+    replacement = client.post("/api/predictions", json={
+        "game_id": pending_pick["game_id"], "predicted_winner": "NE", "stake_cents": 2500,
+    })
+    assert replacement.status_code == 201
+    assert client.get("/api/wallet").get_json() == {"balance_cents": 6000, "pending_cents": 4000}
+
+
+def test_cancellation_returns_not_found_for_unknown_pick(client, pending_pick):
+    balance = client.get("/api/wallet").get_json()
+    response = client.delete("/api/predictions/999")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Prediction not found"}
+    assert client.get("/api/wallet").get_json() == balance
+    assert len(client.get("/api/predictions").get_json()["predictions"]) == 1
+
+
+@pytest.mark.parametrize("is_admin", [False, True])
+def test_cancellation_rejects_another_users_pick(client, pending_pick, is_admin):
+    client.post("/api/logout")
+    log_in(client, username="other", email="other@example.com")
+    if is_admin:
+        with app.app_context():
+            database = get_db()
+            database.execute("UPDATE users SET is_admin = 1 WHERE username = 'other'")
+            database.commit()
+    response = client.delete(f"/api/predictions/{pending_pick['id']}")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Prediction not found"}
+    assert client.get("/api/wallet").get_json() == {"balance_cents": 0, "pending_cents": 0}
+    client.post("/api/login", json={"username": "sebastian", "password": "password"})
+    assert client.get("/api/wallet").get_json() == {"balance_cents": 7500, "pending_cents": 2500}
+    assert client.get("/api/predictions").get_json()["predictions"][0]["id"] == pending_pick["id"]
+
+
+@pytest.mark.parametrize("offset, status", [(-1, 200), (0, 409), (1, 409)])
+def test_cancellation_enforces_exact_kickoff(client, pending_pick, monkeypatch, offset, status):
+    kickoff = datetime(2099, 9, 10, 17, tzinfo=timezone.utc)
+    current = kickoff + timedelta(seconds=offset)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return current.astimezone(tz) if tz else current.replace(tzinfo=None)
+
+    monkeypatch.setattr("backend.app.datetime", FixedDatetime)
+    response = client.delete(f"/api/predictions/{pending_pick['id']}")
+    assert response.status_code == status
+    if status == 409:
+        assert response.get_json() == {"error": "Game has already started"}
+        assert client.get("/api/wallet").get_json() == {"balance_cents": 7500, "pending_cents": 2500}
+        assert len(client.get("/api/predictions").get_json()["predictions"]) == 1
+    else:
+        assert client.get("/api/wallet").get_json() == {"balance_cents": 10000, "pending_cents": 0}
+
+
+@pytest.mark.parametrize("home, away", [(0, 0), (7, 0), (0, 7), (None, 0), (0, None)])
+def test_cancellation_rejects_recorded_scores_even_before_kickoff(client, pending_pick, home, away):
+    with app.app_context():
+        database = get_db()
+        database.execute("UPDATE games SET home_score = ?, away_score = ? WHERE id = ?",
+                         (home, away, pending_pick["game_id"]))
+        database.commit()
+    balance = client.get("/api/wallet").get_json()
+    response = client.delete(f"/api/predictions/{pending_pick['id']}")
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "A score has already been recorded"}
+    assert client.get("/api/wallet").get_json() == balance
+    assert len(client.get("/api/predictions").get_json()["predictions"]) == 1

@@ -995,6 +995,40 @@ def update_prediction(prediction_id):
     )
 
 
+@app.delete("/api/predictions/<int:prediction_id>")
+def cancel_prediction(prediction_id):
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    database = get_db()
+    with database:
+        database.execute("BEGIN IMMEDIATE")
+        prediction = database.execute(
+            """
+            SELECT games.starts_at, games.home_score, games.away_score
+            FROM predictions
+            JOIN games ON games.id = predictions.game_id
+            WHERE predictions.id = ? AND predictions.user_id = ?
+            """,
+            (prediction_id, user_id),
+        ).fetchone()
+
+        if prediction is None:
+            return jsonify(error="Prediction not found"), 404
+        if datetime.fromisoformat(prediction["starts_at"]) <= datetime.now(timezone.utc):
+            return jsonify(error="Game has already started"), 409
+        if prediction["home_score"] is not None or prediction["away_score"] is not None:
+            return jsonify(error="A score has already been recorded"), 409
+
+        database.execute(
+            "DELETE FROM predictions WHERE id = ? AND user_id = ?",
+            (prediction_id, user_id),
+        )
+
+    return jsonify(message="Prediction canceled")
+
+
 @app.post("/api/register")
 def register():
     data = request.get_json(silent=True)
