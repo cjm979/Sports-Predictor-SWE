@@ -49,6 +49,7 @@ describe("UpcomingGames", () => {
     await user.click(screen.getByRole("button", { name: "SEA" }));
 
     expect(await screen.findByText("SEA selected")).toBeInTheDocument();
+    expect(screen.getByText("SEA selected").parentElement).toHaveTextContent("SEA selected · $12.50");
     expect(sentPrediction(fetchMock)).toEqual({
       game_id: 1, predicted_winner: "SEA", stake_cents: 1250,
     });
@@ -67,6 +68,7 @@ describe("UpcomingGames", () => {
     await user.click(await screen.findByRole("button", { name: "DAL" }));
 
     expect(await screen.findByText("DAL selected")).toBeInTheDocument();
+    expect(screen.getByText("DAL selected").parentElement).toHaveTextContent("DAL selected · Free pick");
     expect(sentPrediction(fetchMock).stake_cents).toBe(0);
   });
 
@@ -102,12 +104,22 @@ describe("UpcomingGames", () => {
 
   it("shows picks the user already saved", async () => {
     renderPage({
-      "/api/predictions": { predictions: [{ game_id: 2, predicted_winner: "GB" }] },
+      "/api/predictions": { predictions: [{ game_id: 2, predicted_winner: "GB", stake_cents: 3499 }] },
     });
 
     expect(await screen.findByText("GB selected")).toBeInTheDocument();
+    expect(screen.getByText("GB selected").parentElement).toHaveTextContent("GB selected · $34.99");
     expect(screen.queryByRole("button", { name: "GB" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "NE" })).toBeInTheDocument();
+  });
+
+  it("labels a saved prediction without a wager as a free pick", async () => {
+    renderPage({
+      "/api/predictions": { predictions: [{ game_id: 1, predicted_winner: "NE", stake_cents: 0 }] },
+    });
+    expect(await screen.findByText("NE selected")).toBeInTheDocument();
+    expect(screen.getByText("NE selected").parentElement).toHaveTextContent("NE selected · Free pick");
+    expect(screen.queryByLabelText("Wager for NE at SEA")).not.toBeInTheDocument();
   });
 
   it("still lists games when saved picks cannot load", async () => {
@@ -196,6 +208,11 @@ describe("UpcomingGames filters", () => {
     await user.type(screen.getByLabelText("Wager for SEA at BUF"), "12.50");
     await user.click(screen.getByRole("button", { name: "BUF" }));
     expect(await screen.findByText("BUF selected")).toBeInTheDocument();
+    expect(screen.getByText("BUF selected").parentElement).toHaveTextContent("BUF selected · $12.50");
     expect(sentPrediction(fetchMock)).toEqual({ game_id: 3, predicted_winner: "BUF", stake_cents: 1250 });
+    await user.selectOptions(screen.getByLabelText("Week"), "14");
+    expect(screen.queryByText("BUF selected")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Week"), "15");
+    expect(screen.getByText("BUF selected").parentElement).toHaveTextContent("BUF selected · $12.50");
   });
 });

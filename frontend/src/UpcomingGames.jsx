@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { parseCents } from "./money.js";
+import { formatMoney, parseCents } from "./money.js";
 import useKickoffTime from "./useKickoffTime.js";
 
 
@@ -68,7 +68,7 @@ function UpcomingGames({ onPredictionSubmitted }) {
           Object.fromEntries(
             data.predictions.map((prediction) => [
               prediction.game_id,
-              prediction.predicted_winner,
+              prediction,
             ]),
           ),
         );
@@ -107,7 +107,7 @@ function UpcomingGames({ onPredictionSubmitted }) {
 
       setPredictions((current) => ({
         ...current,
-        [gameId]: data.prediction.predicted_winner,
+        [gameId]: { ...data.prediction, stake_cents: stake },
       }));
       onPredictionSubmitted();
     } catch (predictionError) {
@@ -198,7 +198,11 @@ function UpcomingGames({ onPredictionSubmitted }) {
                   <td className="pick-cell">
                     {predictions[game.id] ? (
                       <span className="saved-pick" aria-live="polite">
-                        {predictions[game.id]} selected
+                        <span>{predictions[game.id].predicted_winner} selected</span>
+                        {" · "}
+                        <span>{predictions[game.id].stake_cents > 0
+                          ? formatMoney(predictions[game.id].stake_cents)
+                          : "Free pick"}</span>
                       </span>
                     ) : (
                       <div>
