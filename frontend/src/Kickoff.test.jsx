@@ -109,3 +109,24 @@ it("keeps free picks available and limits wagers to teams with odds", async () =
   expect(screen.getByRole("button", { name: "NE" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "SEA" })).toBeEnabled();
 });
+
+
+it("removes cancellation controls automatically as each game starts", async () => {
+  await openPage(PredictionHistory, kickoff - 1000);
+  expect(screen.getAllByRole("button", { name: "Cancel pick" })).toHaveLength(2);
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(screen.getAllByRole("button", { name: "Cancel pick" })).toHaveLength(1);
+  await act(async () => vi.advanceTimersByTime(60000));
+  expect(screen.queryByRole("button", { name: "Cancel pick" })).not.toBeInTheDocument();
+});
+
+it("rejects a stale cancellation click at kickoff before its timer runs", async () => {
+  const fetchMock = await openPage(PredictionHistory, kickoff - 1000);
+  const button = screen.getAllByRole("button", { name: "Cancel pick" })[0];
+  fetchMock.mockClear();
+  await act(async () => {
+    vi.setSystemTime(kickoff);
+    button.click();
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});

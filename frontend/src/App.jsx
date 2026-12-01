@@ -181,7 +181,8 @@ function App() {
       />
     );
   } else if (activePage === "picks") {
-    pageContent = <PredictionHistory refreshKey={historyRefresh} />;
+    pageContent = <PredictionHistory refreshKey={historyRefresh}
+      onPredictionCanceled={() => setHistoryRefresh((current) => current + 1)} />;
   } else if (activePage === "results") {
     pageContent = <GameResults />;
   } else if (activePage === "stats") {

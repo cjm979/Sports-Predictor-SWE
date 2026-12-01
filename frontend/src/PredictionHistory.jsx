@@ -58,17 +58,27 @@ function canEditPrediction(prediction, now) {
 }
 
 
-function PredictionHistory({ refreshKey }) {
+function canCancelPrediction(prediction, now) {
+  return canEditPrediction(prediction, now)
+    && prediction.home_score === null && prediction.away_score === null;
+}
+
+
+function PredictionHistory({ refreshKey, onPredictionCanceled }) {
   const [predictions, setPredictions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingPredictionId, setUpdatingPredictionId] = useState(null);
+  const [cancelingPredictionId, setCancelingPredictionId] = useState(null);
+  const [cancellationMessage, setCancellationMessage] = useState("");
   const [updateErrors, setUpdateErrors] = useState({});
   const [performance, setPerformance] = useState(null);
   const [performanceError, setPerformanceError] = useState("");
   const now = useKickoffTime(predictions);
+  const busy = updatingPredictionId !== null || cancelingPredictionId !== null;
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     setError("");
 
@@ -79,9 +89,9 @@ function PredictionHistory({ refreshKey }) {
         }
         return response.json();
       })
-      .then((data) => setPredictions(data.predictions))
-      .catch(() => setError("Unable to load prediction history"))
-      .finally(() => setLoading(false));
+      .then((data) => { if (active) setPredictions(data.predictions); })
+      .catch(() => { if (active) setError("Unable to load prediction history"); })
+      .finally(() => { if (active) setLoading(false); });
 
     setPerformance(null);
     setPerformanceError("");
@@ -93,15 +103,17 @@ function PredictionHistory({ refreshKey }) {
         }
         return response.json();
       })
-      .then((data) => setPerformance(data.performance))
+      .then((data) => { if (active) setPerformance(data.performance); })
       .catch(() => {
+        if (!active) return;
         setPerformance(null);
         setPerformanceError("Unable to load your record");
       });
+    return () => { active = false; };
   }, [refreshKey]);
 
   async function updatePrediction(prediction, team) {
-    if (!canEditPrediction(prediction, Date.now())) {
+    if (busy || !canEditPrediction(prediction, Date.now())) {
       return;
     }
 
@@ -140,6 +152,28 @@ function PredictionHistory({ refreshKey }) {
     }
   }
 
+  async function cancelPrediction(prediction) {
+    if (busy || !canCancelPrediction(prediction, Date.now())) return;
+    setCancelingPredictionId(prediction.id);
+    setCancellationMessage("");
+    setUpdateErrors((current) => ({ ...current, [prediction.id]: "" }));
+    try {
+      const response = await fetch(`/api/predictions/${prediction.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to cancel prediction");
+      setPredictions((current) => current.filter((pick) => pick.id !== prediction.id));
+      setPerformance(null);
+      setCancellationMessage(`Canceled ${prediction.away_team} at ${prediction.home_team}.`);
+      onPredictionCanceled?.();
+    } catch (cancelError) {
+      setUpdateErrors((current) => ({
+        ...current, [prediction.id]: cancelError.message || "Unable to cancel prediction",
+      }));
+    } finally {
+      setCancelingPredictionId(null);
+    }
+  }
+
   return (
     <section className="content-page picks-page">
       <header className="page-heading">
@@ -148,6 +182,7 @@ function PredictionHistory({ refreshKey }) {
         <p>Winnings include profits and losses on settled wagers. Free picks count toward your record.</p>
       </header>
 
+      {cancellationMessage && <p className="feedback feedback--success" role="status">{cancellationMessage}</p>}
       {performanceError && (
         <p className="feedback feedback--error" role="alert">
           {performanceError}. You can still view your picks.
@@ -215,7 +250,7 @@ function PredictionHistory({ refreshKey }) {
             </thead>
             <tbody>
               {predictions.map((prediction) => {
-                const isUpdating = updatingPredictionId === prediction.id;
+                const isCanceling = cancelingPredictionId === prediction.id;
                 const canEdit = canEditPrediction(prediction, now);
 
                 return (
@@ -234,7 +269,7 @@ function PredictionHistory({ refreshKey }) {
                         <>
                           <div
                             className="table-actions"
-                            aria-label={`Update pick for ${prediction.away_team} at ${prediction.home_team}`}
+                            aria-label={`Manage pick for ${prediction.away_team} at ${prediction.home_team}`}
                           >
                             {[prediction.away_team, prediction.home_team].map((team) => {
                               const isSelected = prediction.predicted_winner === team;
@@ -245,22 +280,25 @@ function PredictionHistory({ refreshKey }) {
                                   type="button"
                                   key={team}
                                   aria-pressed={isSelected}
-                                  disabled={isUpdating || isSelected}
+                                  disabled={busy || isSelected}
                                   onClick={() => updatePrediction(prediction, team)}
                                 >
                                   {team}
                                 </button>
                               );
                             })}
+                            {canCancelPrediction(prediction, now) && (
+                              <button type="button" disabled={busy} onClick={() => cancelPrediction(prediction)}>
+                                {isCanceling ? "Canceling..." : "Cancel pick"}
+                              </button>
+                            )}
                           </div>
-                          {updateErrors[prediction.id] && (
-                            <span className="table-error" role="alert">
-                              {updateErrors[prediction.id]}
-                            </span>
-                          )}
                         </>
                       ) : (
                         <strong>{prediction.predicted_winner}</strong>
+                      )}
+                      {updateErrors[prediction.id] && (
+                        <span className="table-error" role="alert">{updateErrors[prediction.id]}</span>
                       )}
                     </td>
                     <td className="odds-cell">{formatOdds(prediction.selected_odds)}</td>
