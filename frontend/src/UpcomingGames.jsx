@@ -27,6 +27,8 @@ function formatStart(startsAt) {
 function UpcomingGames({ onPredictionSubmitted }) {
   const [wagers, setWagers] = useState({});
   const [games, setGames] = useState([]);
+  const [team, setTeam] = useState("");
+  const [week, setWeek] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submittingGameId, setSubmittingGameId] = useState(null);
@@ -35,6 +37,12 @@ function UpcomingGames({ onPredictionSubmitted }) {
   const [predictionsLoading, setPredictionsLoading] = useState(true);
   const [predictionLoadError, setPredictionLoadError] = useState("");
   const now = useKickoffTime(games);
+  const availableTeams = [...new Set(games.flatMap((game) => [game.away_team, game.home_team]))].sort();
+  const weeks = [...new Set(games.map((game) => game.week))].sort((a, b) => a - b);
+  const visibleGames = games.filter((game) => (
+    (!team || game.away_team === team || game.home_team === team)
+    && (!week || game.week === Number(week))
+  ));
 
   useEffect(() => {
     fetch("/api/games")
@@ -136,6 +144,32 @@ function UpcomingGames({ onPredictionSubmitted }) {
       )}
 
       {!loading && !error && games.length > 0 && (
+        <div className="games-filters" role="group" aria-label="Game filters">
+          <label className="team-select" htmlFor="games-team">
+            Team
+            <select id="games-team" value={team} onChange={(event) => setTeam(event.target.value)}>
+              <option value="">All teams</option>
+              {availableTeams.map((teamCode) => <option key={teamCode} value={teamCode}>{teamCode}</option>)}
+            </select>
+          </label>
+          <label className="team-select" htmlFor="games-week">
+            Week
+            <select id="games-week" value={week} onChange={(event) => setWeek(event.target.value)}>
+              <option value="">All weeks</option>
+              {weeks.map((number) => <option key={number} value={number}>Week {number}</option>)}
+            </select>
+          </label>
+          <button className="secondary-button" type="button" disabled={!team && !week}
+            onClick={() => { setTeam(""); setWeek(""); }}>
+            Clear filters
+          </button>
+        </div>
+      )}
+      {!loading && !error && games.length > 0 && visibleGames.length === 0 && (
+        <p className="games-message">No upcoming games match these filters.</p>
+      )}
+
+      {!loading && !error && visibleGames.length > 0 && (
         <div className="table-wrap">
           <table className="data-table games-table">
             <thead>
@@ -148,7 +182,7 @@ function UpcomingGames({ onPredictionSubmitted }) {
               </tr>
             </thead>
             <tbody>
-              {games.map((game) => (
+              {visibleGames.map((game) => (
                 <tr key={game.id}>
                   <td>
                     <time dateTime={game.starts_at}>{formatStart(game.starts_at)}</time>

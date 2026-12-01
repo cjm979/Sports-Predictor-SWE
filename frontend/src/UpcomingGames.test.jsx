@@ -132,3 +132,70 @@ describe("UpcomingGames", () => {
     expect(await screen.findByText("No upcoming games available.")).toBeInTheDocument();
   });
 });
+
+
+describe("UpcomingGames filters", () => {
+  const schedule = [
+    games[0], { ...games[1], week: 15 },
+    { ...games[0], id: 3, week: 15, away_team: "SEA", home_team: "BUF" },
+  ];
+
+  async function openSchedule(routes = {}) {
+    const mocks = renderPage({ "/api/games": { games: schedule }, ...routes });
+    await screen.findByLabelText("Team");
+    return { ...mocks, user: userEvent.setup() };
+  }
+
+  it("finds a team in both home and away games", async () => {
+    const { user } = await openSchedule();
+    await user.selectOptions(screen.getByLabelText("Team"), "SEA");
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(screen.getByRole("row", { name: /NE\s*at\s*SEA/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /SEA\s*at\s*BUF/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /DAL\s*at\s*GB/ })).not.toBeInTheDocument();
+  });
+
+  it("filters games by week", async () => {
+    const { user } = await openSchedule();
+    await user.selectOptions(screen.getByLabelText("Week"), "15");
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(screen.queryByRole("row", { name: /NE\s*at\s*SEA/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /DAL\s*at\s*GB/ })).toBeInTheDocument();
+  });
+
+  it("combines team and week filters without fetching games again", async () => {
+    const { user, fetchMock } = await openSchedule();
+    await user.selectOptions(screen.getByLabelText("Team"), "SEA");
+    await user.selectOptions(screen.getByLabelText("Week"), "15");
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    expect(screen.getByRole("row", { name: /SEA\s*at\s*BUF/ })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/games")).toHaveLength(1);
+  });
+
+  it("explains an empty match and restores every game when filters are cleared", async () => {
+    const { user } = await openSchedule();
+    await user.selectOptions(screen.getByLabelText("Team"), "NE");
+    await user.selectOptions(screen.getByLabelText("Week"), "15");
+    expect(screen.getByText("No upcoming games match these filters.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+    expect(screen.getByLabelText("Team")).toHaveValue("");
+    expect(screen.getByLabelText("Week")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeDisabled();
+  });
+
+  it("submits a wager for the correct game in the filtered list", async () => {
+    const { user, fetchMock } = await openSchedule({
+      "POST /api/predictions": {
+        status: 201, body: { prediction: { game_id: 3, predicted_winner: "BUF" } },
+      },
+    });
+    await user.selectOptions(screen.getByLabelText("Team"), "SEA");
+    await user.selectOptions(screen.getByLabelText("Week"), "15");
+    await user.type(screen.getByLabelText("Wager for SEA at BUF"), "12.50");
+    await user.click(screen.getByRole("button", { name: "BUF" }));
+    expect(await screen.findByText("BUF selected")).toBeInTheDocument();
+    expect(sentPrediction(fetchMock)).toEqual({ game_id: 3, predicted_winner: "BUF", stake_cents: 1250 });
+  });
+});

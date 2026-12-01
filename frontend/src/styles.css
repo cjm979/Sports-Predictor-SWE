@@ -559,6 +559,17 @@ select:focus-visible {
   width: min(100%, 320px);
 }
 
+.games-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.games-filters .team-select {
+  width: 180px;
+}
+
 .stats-results {
   width: min(100%, 560px);
 }
