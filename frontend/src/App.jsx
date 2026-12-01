@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { formatMoney } from "./money.js";
 import AdminGames from "./AdminGames.jsx";
+import Dashboard from "./Dashboard.jsx";
 import GameResults from "./GameResults.jsx";
 import LoginForm from "./LoginForm.jsx";
 import PredictionHistory from "./PredictionHistory.jsx";
@@ -218,17 +219,7 @@ function App() {
       </section>
     );
   } else {
-    pageContent = (
-      <section className="dashboard-panel page-panel">
-        <p className="section-label">Overview</p>
-        <h1>Dashboard</h1>
-        <p className="dashboard-welcome">Welcome back, {user.username}.</p>
-        <p className={`status status--${backendStatus}`}>
-          <span aria-hidden="true" />
-          {labels[backendStatus]}
-        </p>
-      </section>
-    );
+    pageContent = <Dashboard username={user.username} refreshKey={historyRefresh} />;
   }
 
   return (

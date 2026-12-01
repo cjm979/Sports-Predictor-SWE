@@ -8,6 +8,8 @@ it("adds the entered amount in cents and displays the saved balance", async () =
   const fetchMock = mockFetch({
     "/api/me": { user: { id: 1, username: "Sam", email: "sam@example.com" } },
     "/api/health": { status: "ok" },
+    "/api/predictions": { predictions: [] },
+    "/api/predictions/performance": { performance: { total_predictions: 0 } },
     "/api/wallet": { balance_cents: 0, pending_cents: 3000 },
     "POST /api/wallet": { balance_cents: 1250, pending_cents: 3000 },
   });
