@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 
 import AddGameForm from "./AddGameForm.jsx";
+import useKickoffTime from "./useKickoffTime.js";
 
 
 function formatStart(startsAt) {
@@ -45,8 +46,15 @@ function mergeGames(games, extraGames) {
 }
 
 
+function resultRecorded(game) {
+  return game.home_score !== null && game.away_score !== null;
+}
+
+
 function AdminGames({ onResultSaved }) {
   const [games, setGames] = useState([]);
+  const [weekFilter, setWeekFilter] = useState("");
+  const [resultFilter, setResultFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editingGameId, setEditingGameId] = useState(null);
@@ -56,6 +64,18 @@ function AdminGames({ onResultSaved }) {
   const [resultEditor, setResultEditor] = useState(null);
   const [resultSaving, setResultSaving] = useState(false);
   const [resultError, setResultError] = useState("");
+  const now = useKickoffTime(games);
+  const weeks = [...new Set([
+    ...games.map((game) => game.week), ...(weekFilter ? [Number(weekFilter)] : []),
+  ])].sort((a, b) => b - a);
+  const visibleGames = games.filter((game) => {
+    if (weekFilter && game.week !== Number(weekFilter)) return false;
+    const recorded = resultRecorded(game);
+    if (resultFilter === "recorded") return recorded;
+    if (resultFilter === "upcoming") return !recorded && Date.parse(game.starts_at) > now;
+    if (resultFilter === "missing") return !recorded && Date.parse(game.starts_at) <= now;
+    return true;
+  });
 
   useEffect(() => {
     fetch("/api/admin/games")
@@ -117,6 +137,13 @@ function AdminGames({ onResultSaved }) {
 
   function updateResultField(field, value) {
     setResultEditor((current) => ({ ...current, [field]: value }));
+  }
+
+  function changeFilters(week, status) {
+    setWeekFilter(week);
+    setResultFilter(status);
+    stopEditing();
+    stopResultEditing();
   }
 
   async function saveGame(event) {
@@ -207,6 +234,40 @@ function AdminGames({ onResultSaved }) {
       )}
 
       {!loading && !error && games.length > 0 && (
+        <div className="games-filters" role="group" aria-label="Admin game filters">
+          <label className="team-select" htmlFor="admin-week">
+            Filter week
+            <select id="admin-week" value={weekFilter} disabled={saving || resultSaving}
+              onChange={(event) => changeFilters(event.target.value, resultFilter)}>
+              <option value="">All weeks</option>
+              {weeks.map((week) => <option key={week} value={week}>Week {week}</option>)}
+            </select>
+          </label>
+          <label className="team-select" htmlFor="admin-result-status">
+            Result status
+            <select id="admin-result-status" value={resultFilter} disabled={saving || resultSaving}
+              onChange={(event) => changeFilters(weekFilter, event.target.value)}>
+              <option value="">All statuses</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="missing">Missing results</option>
+              <option value="recorded">Recorded results</option>
+            </select>
+          </label>
+          <button className="secondary-button" type="button"
+            disabled={saving || resultSaving || (!weekFilter && !resultFilter)}
+            onClick={() => changeFilters("", "")}>
+            Clear filters
+          </button>
+        </div>
+      )}
+      {!loading && !error && resultFilter === "missing" && (
+        <p className="table-note">Games that have started without a complete result.</p>
+      )}
+      {!loading && !error && games.length > 0 && visibleGames.length === 0 && (
+        <p className="games-message">No games match these filters.</p>
+      )}
+
+      {!loading && !error && visibleGames.length > 0 && (
         <div className="table-wrap">
           <table className="data-table admin-games-table">
             <thead>
@@ -220,8 +281,8 @@ function AdminGames({ onResultSaved }) {
               </tr>
             </thead>
             <tbody>
-              {games.map((game) => {
-                const hasResult = game.home_score !== null && game.away_score !== null;
+              {visibleGames.map((game) => {
+                const hasResult = resultRecorded(game);
 
                 return (
                   <Fragment key={game.id}>
