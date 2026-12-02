@@ -1,10 +1,12 @@
 # NFL betting-model data
 
-Downloaded from the [nflverse schedules release](https://github.com/nflverse/nflverse-data/releases/tag/schedules) on 2026-10-20.
+Game schedule CSV refreshed from the [nflverse schedules release](https://github.com/nflverse/nflverse-data/releases/tag/schedules) on 2026-11-30.
+The Parquet files retain their original 2026-10-20 snapshot.
 
 ## Refreshing games
 
 ```bash
+flask --app backend.app init-db
 curl -L https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv \
   -o nfl/games/games.csv
 flask --app backend.app import-games

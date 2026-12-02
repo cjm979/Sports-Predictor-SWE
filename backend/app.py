@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -11,6 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 
 from backend.db import get_db, init_app
+from backend.games import GAME_FIELDS, init_app as init_games
 from backend.games import init_app as init_games
 from backend.analytics import calculate_team_stats
 from backend.prediction_model import calculate_prediction
@@ -18,7 +20,12 @@ from backend.prediction_model import calculate_prediction
 
 app = Flask(__name__)
 
-app.config["DATABASE"] = Path(app.instance_path) / "sports_predictor.sqlite3"
+app.config["DATABASE"] = Path(
+    os.environ.get(
+        "DATABASE_PATH",
+        str(Path(app.instance_path) / "sports_predictor.sqlite3"),
+    )
+).expanduser()
 
 app.config["GAMES_FILE"] = (
     Path(__file__).resolve().parent.parent / "nfl" / "games" / "games.csv"
@@ -76,7 +83,83 @@ def prediction_payout(outcome, odds):
 
     return round(10000 / abs(odds), 2)
 
+def wager_unavailable_reason(game, odds, team):
+    if game["home_score"] is not None or game["away_score"] is not None:
+        return "Wagering is closed because a score has been recorded."
+    if not odds:
+        return f"Odds are unavailable for {team}. Choose a team with listed odds."
 
+
+def net_winnings_cents(outcome, odds, stake):
+    if outcome == "pending":
+        return None
+    if outcome == "lost":
+        return -stake
+    if outcome == "tied" or not stake or not odds:
+        return 0
+
+    odds = Decimal(str(odds))
+    profit = stake * odds / 100 if odds > 0 else Decimal(stake * 100) / abs(odds)
+    return int(profit.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def wallet_balances(database, user_id):
+    deposited = database.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0) FROM wallet_deposits WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()[0]
+    wagers = database.execute(
+        """
+        SELECT p.stake_cents, p.selected_odds, p.predicted_winner,
+               g.home_team, g.away_team, g.home_score, g.away_score
+        FROM predictions p JOIN games g ON g.id = p.game_id
+        WHERE p.user_id = ? AND p.stake_cents > 0
+        """,
+        (user_id,),
+    )
+    settled = deposited
+    pending = 0
+    for pick in wagers:
+        stake = pick["stake_cents"]
+        net = net_winnings_cents(prediction_outcome(pick), pick["selected_odds"], stake)
+        if net is None:
+            pending += stake
+        else:
+            settled += net
+    return {"balance_cents": settled - pending, "pending_cents": pending}
+
+
+@app.route("/api/wallet", methods=["GET", "POST"])
+def wallet():
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+    database = get_db()
+    with database:
+        if request.method == "POST":
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                return jsonify(error="Deposit details required"), 400
+            cents = data.get("amount_cents")
+            key = data.get("request_id")
+            if type(cents) is not int or not 1 <= cents <= 100_000_000:
+                return jsonify(error="Enter an amount from $0.01 to $1,000,000."), 400
+            if not isinstance(key, str) or not 1 <= len(key) <= 64:
+                return jsonify(error="Deposit reference required"), 400
+            database.execute(
+                """INSERT INTO wallet_deposits (user_id, request_id, amount_cents)
+                   VALUES (?, ?, ?) ON CONFLICT(user_id, request_id) DO NOTHING""",
+                (user_id, key, cents),
+            )
+            saved = database.execute(
+                "SELECT amount_cents FROM wallet_deposits WHERE user_id = ? AND request_id = ?",
+                (user_id, key),
+            ).fetchone()
+            if saved["amount_cents"] != cents:
+                return jsonify(error="Deposit reference already used"), 409
+        else:
+            database.execute("BEGIN")
+        return jsonify(wallet_balances(database, user_id))
 
 # Authorization check for admin users.
 # Handles edge cases, like nonexistant user, etc. 
@@ -120,8 +203,66 @@ def upcoming_games():
             home_odds,
             away_odds
         FROM games
-        WHERE datetime(starts_at) >= datetime('now')
+        WHERE datetime(starts_at) > datetime('now')
+          AND home_score IS NULL AND away_score IS NULL
         ORDER BY datetime(starts_at), id
+        """
+    ).fetchall()
+
+    return jsonify(games=[dict(game) for game in games])
+
+
+@app.get("/api/admin/games")
+def admin_games():
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    games = get_db().execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        ORDER BY datetime(starts_at) DESC, id DESC
+        """
+    ).fetchall()
+
+    return jsonify(games=[dict(game) for game in games])
+
+# Admin only endpoint for creating NFL game manually.
+# Validates inputs and odds, insertes new game, and returns stored record.
+@app.get("/api/admin/games")
+def admin_games():
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    games = get_db().execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        ORDER BY datetime(starts_at) DESC, id DESC
         """
     ).fetchall()
 
@@ -232,6 +373,222 @@ def create_game():
     ).fetchone()
 
     return jsonify(game=dict(game)), 201
+
+
+@app.patch("/api/admin/games/<int:game_id>")
+def update_game(game_id):
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    if not data or not set(data).issubset(GAME_FIELDS):
+        return jsonify(error="Only game information and odds can be updated"), 400
+
+    database = get_db()
+    current_game = database.execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score,
+            manually_edited_fields
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,),
+    ).fetchone()
+
+    if current_game is None:
+        return jsonify(error="Game not found"), 404
+
+    game_values = {
+        field: data[field] if field in data else current_game[field]
+        for field in GAME_FIELDS
+    }
+
+    if (
+        not isinstance(game_values["week"], int)
+        or isinstance(game_values["week"], bool)
+        or game_values["week"] < 1
+    ):
+        return jsonify(error="Week must be a positive integer"), 400
+
+    if not all(
+        isinstance(game_values[field], str) and game_values[field].strip()
+        for field in ("home_team", "away_team", "starts_at")
+    ):
+        return jsonify(error="Teams and start time are required"), 400
+
+    game_values["home_team"] = game_values["home_team"].strip().upper()
+    game_values["away_team"] = game_values["away_team"].strip().upper()
+    game_values["starts_at"] = game_values["starts_at"].strip()
+
+    if game_values["home_team"] == game_values["away_team"]:
+        return jsonify(error="Home and away teams must be different"), 400
+
+    try:
+        parsed_start = datetime.fromisoformat(game_values["starts_at"])
+    except ValueError:
+        return jsonify(error="Start time must be a valid ISO date and time"), 400
+
+    if parsed_start.utcoffset() is None:
+        return jsonify(error="Start time must include a timezone"), 400
+
+    odds = (game_values["home_odds"], game_values["away_odds"])
+    if any(
+        value is not None
+        and (isinstance(value, bool) or not isinstance(value, (int, float)))
+        for value in odds
+    ):
+        return jsonify(error="Odds must be numbers or null"), 400
+
+    if any(value == 0 for value in odds):
+        return jsonify(error="Odds cannot be zero"), 400
+
+    teams_changed = (
+        game_values["home_team"] != current_game["home_team"]
+        or game_values["away_team"] != current_game["away_team"]
+    )
+
+    if teams_changed:
+        existing_prediction = database.execute(
+            """
+            SELECT 1 FROM predictions WHERE game_id = ?
+            UNION ALL
+            SELECT 1 FROM house_predictions WHERE game_id = ?
+            LIMIT 1
+            """,
+            (game_id, game_id),
+        ).fetchone()
+
+        if existing_prediction is not None:
+            return jsonify(error="Teams cannot be changed after picks exist"), 409
+
+    edited_fields = set(current_game["manually_edited_fields"].split(","))
+    edited_fields.discard("")
+    edited_fields.update(
+        field for field in GAME_FIELDS
+        if game_values[field] != current_game[field]
+    )
+
+    database.execute(
+        """
+        UPDATE games
+        SET
+            week = ?,
+            home_team = ?,
+            away_team = ?,
+            starts_at = ?,
+            home_odds = ?,
+            away_odds = ?,
+            manually_edited_fields = ?
+        WHERE id = ?
+        """,
+        (
+            game_values["week"],
+            game_values["home_team"],
+            game_values["away_team"],
+            game_values["starts_at"],
+            game_values["home_odds"],
+            game_values["away_odds"],
+            ",".join(sorted(edited_fields)),
+            game_id,
+        ),
+    )
+    database.commit()
+
+    updated_game = database.execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,),
+    ).fetchone()
+
+    return jsonify(game=dict(updated_game))
+
+
+@app.patch("/api/admin/games/<int:game_id>/result")
+def update_game_result(game_id):
+    access_error = require_admin()
+
+    if access_error is not None:
+        return access_error
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        data = {}
+
+    if set(data) != {"home_score", "away_score"}:
+        return jsonify(error="Home and away scores are required"), 400
+
+    home_score = data["home_score"]
+    away_score = data["away_score"]
+
+    if any(
+        not isinstance(score, int) or isinstance(score, bool) or score < 0
+        for score in (home_score, away_score)
+    ):
+        return jsonify(error="Scores must be nonnegative integers"), 400
+
+    database = get_db()
+    updated = database.execute(
+        """
+        UPDATE games
+        SET home_score = ?, away_score = ?, scores_manually_set = 1
+        WHERE id = ?
+        """,
+        (home_score, away_score, game_id),
+    )
+    if updated.rowcount == 0:
+        return jsonify(error="Game not found"), 404
+    database.commit()
+
+    updated_game = database.execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,),
+    ).fetchone()
+
+    return jsonify(game=dict(updated_game))
 
 
 # /* ######################### House Predictions ######################### */
@@ -453,6 +810,7 @@ def prediction_history():
             predictions.game_id,
             predictions.predicted_winner,
             predictions.selected_odds,
+            predictions.stake_cents,
             predictions.created_at AS submitted_at,
             games.sport,
             games.week,
@@ -474,7 +832,8 @@ def prediction_history():
         item = dict(prediction)
         outcome = prediction_outcome(item)
         item["outcome"] = outcome
-        item["payout"] = prediction_payout(outcome, item["selected_odds"])
+        net = net_winnings_cents(outcome, item["selected_odds"], item["stake_cents"])
+        item["payout"] = None if net is None else net / 100
         history.append(item)
 
     return jsonify(predictions=history)
@@ -540,6 +899,10 @@ def submit_prediction():
     if not isinstance(data, dict):
         data = {}
 
+    stake = data.get("stake_cents", 0)
+    if type(stake) is not int or not 0 <= stake <= 100_000_000:
+        return jsonify(error="Enter a valid wager up to $1,000,000."), 400
+
     game_id = data.get("game_id")
     predicted_winner = data.get("predicted_winner")
 
@@ -552,10 +915,12 @@ def submit_prediction():
         return jsonify(error="Game and predicted winner are required"), 400
 
     database = get_db()
+    database.execute("BEGIN IMMEDIATE")
     game = database.execute(
         """
         SELECT
             id,
+            home_score, away_score,
             home_team,
             away_team,
             starts_at,
@@ -584,6 +949,14 @@ def submit_prediction():
         else game["away_odds"]
     )
 
+    if stake:
+        reason = wager_unavailable_reason(game, selected_odds, predicted_winner)
+        if reason:
+            return jsonify(error=reason), 409
+
+    if stake and stake > wallet_balances(database, user_id)["balance_cents"]:
+        return jsonify(error="Insufficient balance. Add money under Profile."), 409
+
     try:
         cursor = database.execute(
             """
@@ -591,11 +964,11 @@ def submit_prediction():
                 user_id,
                 game_id,
                 predicted_winner,
-                selected_odds
+                selected_odds, stake_cents
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (user_id, game_id, predicted_winner, selected_odds),
+            (user_id, game_id, predicted_winner, selected_odds, stake),
         )
         database.commit()
     except sqlite3.IntegrityError:
@@ -631,11 +1004,13 @@ def update_prediction(prediction_id):
         return jsonify(error="Predicted winner is required"), 400
 
     database = get_db()
+    database.execute("BEGIN IMMEDIATE")
     prediction = database.execute(
         """
         SELECT
             predictions.id,
-            predictions.game_id,
+            predictions.game_id, predictions.stake_cents,
+            games.home_score, games.away_score,
             games.home_team,
             games.away_team,
             games.starts_at,
@@ -670,6 +1045,11 @@ def update_prediction(prediction_id):
         else prediction["away_odds"]
     )
 
+    if prediction["stake_cents"]:
+        reason = wager_unavailable_reason(prediction, selected_odds, predicted_winner)
+        if reason:
+            return jsonify(error=reason), 409
+
     database.execute(
         """
         UPDATE predictions
@@ -685,8 +1065,78 @@ def update_prediction(prediction_id):
             "id": prediction_id,
             "game_id": prediction["game_id"],
             "predicted_winner": predicted_winner,
+            "selected_odds": selected_odds,
         }
     )
+
+
+@app.delete("/api/predictions/<int:prediction_id>")
+def cancel_prediction(prediction_id):
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    database = get_db()
+    with database:
+        database.execute("BEGIN IMMEDIATE")
+        prediction = database.execute(
+            """
+            SELECT games.starts_at, games.home_score, games.away_score
+            FROM predictions
+            JOIN games ON games.id = predictions.game_id
+            WHERE predictions.id = ? AND predictions.user_id = ?
+            """,
+            (prediction_id, user_id),
+        ).fetchone()
+
+        if prediction is None:
+            return jsonify(error="Prediction not found"), 404
+        if datetime.fromisoformat(prediction["starts_at"]) <= datetime.now(timezone.utc):
+            return jsonify(error="Game has already started"), 409
+        if prediction["home_score"] is not None or prediction["away_score"] is not None:
+            return jsonify(error="A score has already been recorded"), 409
+
+        database.execute(
+            "DELETE FROM predictions WHERE id = ? AND user_id = ?",
+            (prediction_id, user_id),
+        )
+
+    return jsonify(message="Prediction canceled")
+
+
+@app.delete("/api/predictions/<int:prediction_id>")
+def cancel_prediction(prediction_id):
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    database = get_db()
+    with database:
+        database.execute("BEGIN IMMEDIATE")
+        prediction = database.execute(
+            """
+            SELECT games.starts_at, games.home_score, games.away_score
+            FROM predictions
+            JOIN games ON games.id = predictions.game_id
+            WHERE predictions.id = ? AND predictions.user_id = ?
+            """,
+            (prediction_id, user_id),
+        ).fetchone()
+
+        if prediction is None:
+            return jsonify(error="Prediction not found"), 404
+        if datetime.fromisoformat(prediction["starts_at"]) <= datetime.now(timezone.utc):
+            return jsonify(error="Game has already started"), 409
+        if prediction["home_score"] is not None or prediction["away_score"] is not None:
+            return jsonify(error="A score has already been recorded"), 409
+
+        database.execute(
+            "DELETE FROM predictions WHERE id = ? AND user_id = ?",
+            (prediction_id, user_id),
+        )
+
+    return jsonify(message="Prediction canceled")
+
 
 # /* ######################### Registering Logic ######################### */
 

@@ -1,10 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { formatMoney } from "./money.js";
+import AdminGames from "./AdminGames.jsx";
+import Dashboard from "./Dashboard.jsx";
+import GameResults from "./GameResults.jsx";
 import LoginForm from "./LoginForm.jsx";
 import PredictionHistory from "./PredictionHistory.jsx";
 import ProfileForm from "./ProfileForm.jsx";
 import RegisterForm from "./RegisterForm.jsx";
 import TeamStats from "./TeamStats.jsx";
+import Wallet from "./Wallet.jsx";
 import UpcomingGames from "./UpcomingGames.jsx";
 import PredictionLab from "./PredictionLab";
 
@@ -18,6 +23,7 @@ const pages = [
   { id: "dashboard", label: "Dashboard" },
   { id: "games", label: "Games" },
   { id: "picks", label: "My Picks" },
+  { id: "results", label: "Results" },
   { id: "stats", label: "Team Stats" },
   { id: "prediction-lab", label: "Prediction Lab" },
   { id: "profile", label: "Profile" }
@@ -32,6 +38,35 @@ function App() {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [activePage, setActivePage] = useState("dashboard");
   const [authMode, setAuthMode] = useState("login");
+
+  const [balance, setBalance] = useState(null);
+  const [balanceError, setBalanceError] = useState(false);
+  const balanceRequest = useRef(0);
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (userId == null) return;
+    async function refreshBalance() {
+      const version = ++balanceRequest.current;
+      try {
+        const response = await fetch("/api/wallet");
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (version === balanceRequest.current) {
+          setBalance(data);
+          setBalanceError(false);
+        }
+      } catch {
+        if (version === balanceRequest.current) setBalanceError(true);
+      }
+    }
+    refreshBalance();
+    window.addEventListener("focus", refreshBalance);
+    return () => {
+      balanceRequest.current++;
+      window.removeEventListener("focus", refreshBalance);
+    };
+  }, [userId, activePage, historyRefresh]);
 
   useEffect(() => {
     fetch("/api/health")
@@ -72,6 +107,8 @@ function App() {
         throw new Error("Logout request failed");
       }
 
+      setBalance(null);
+      setBalanceError(false);
       setUser(null);
       setActivePage("dashboard");
     } catch {
@@ -136,7 +173,12 @@ function App() {
     );
   }
 
+
   /* ######################### Setting Page Content ######################### */
+
+  const navigationPages = user.is_admin
+    ? [...pages, { id: "admin", label: "Admin" }]
+    : pages;
 
   let pageContent;
 
@@ -151,9 +193,14 @@ function App() {
   } else if (activePage === "prediction-lab") {
     pageContent = <PredictionLab />;
   } else if (activePage === "picks") {
-    pageContent = <PredictionHistory refreshKey={historyRefresh} />;
+    pageContent = <PredictionHistory refreshKey={historyRefresh}
+      onPredictionCanceled={() => setHistoryRefresh((current) => current + 1)} />;
+  } else if (activePage === "results") {
+    pageContent = <GameResults />;
   } else if (activePage === "stats") {
     pageContent = <TeamStats />;
+  } else if (activePage === "admin" && user.is_admin) {
+    pageContent = <AdminGames onResultSaved={() => setHistoryRefresh((current) => current + 1)} />;
   } else if (activePage === "profile") {
     pageContent = (
       <section className="content-page profile-page">
@@ -162,6 +209,11 @@ function App() {
           <h1>Profile</h1>
           <p>Update the account information used for Sports Predictor.</p>
         </header>
+        <Wallet onDeposit={(wallet) => {
+          balanceRequest.current++;
+          setBalance(wallet);
+          setBalanceError(false);
+        }} />
         <ProfileForm user={user} onSaved={setUser} />
         <section className="sign-out-section" aria-labelledby="sign-out-heading">
           <div>
@@ -180,20 +232,8 @@ function App() {
       </section>
     );
   } else {
-    pageContent = (
-      <section className="dashboard-panel page-panel">
-        <p className="section-label">Overview</p>
-        <h1>Dashboard</h1>
-        <p className="dashboard-welcome">Welcome back, {user.username}.</p>
-        <p className={`status status--${backendStatus}`}>
-          <span aria-hidden="true" />
-          {labels[backendStatus]}
-        </p>
-      </section>
-    );
+    pageContent = <Dashboard username={user.username} refreshKey={historyRefresh} />;
   }
-
-  /* ######################### Navigation Bar ######################### */
 
   return (
     <div className="app-shell">
@@ -206,7 +246,7 @@ function App() {
           <img src="/logo.png"  className="brand-logo"/>
         </button>
         <nav aria-label="Primary navigation">
-          {pages.map((page) => (
+          {navigationPages.map((page) => (
             <button
               className={activePage === page.id ? "nav-link nav-link--active" : "nav-link"}
               type="button"
@@ -218,6 +258,14 @@ function App() {
             </button>
           ))}
         </nav>
+        <div className="header-balance" role="status">
+          {[["Available balance", "balance_cents"], ["Pending bets", "pending_cents"]].map(([label, field]) => (
+            <div key={field}>
+              <span>{label}</span>
+              <strong>{balanceError ? "Unavailable" : balance === null ? "…" : formatMoney(balance[field])}</strong>
+            </div>
+          ))}
+        </div>
       </header>
       <main className="site-main">{pageContent}</main>
     </div>

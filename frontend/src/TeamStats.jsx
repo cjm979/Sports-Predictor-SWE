@@ -1,12 +1,6 @@
 import { useEffect, useState } from "react";
 
-
-const teams = [
-  "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE",
-  "DAL", "DEN", "DET", "GB", "HOU", "IND", "JAX", "KC",
-  "LA", "LAC", "LV", "MIA", "MIN", "NE", "NO", "NYG",
-  "NYJ", "PHI", "PIT", "SEA", "SF", "TB", "TEN", "WAS",
-];
+import { teams } from "./teams.js";
 
 
 function TeamStats() {
@@ -19,9 +13,11 @@ function TeamStats() {
     if (!team) {
       setStats(null);
       setError("");
+      setLoading(false);
       return;
     }
 
+    let active = true;
     setLoading(true);
     setError("");
 
@@ -32,12 +28,26 @@ function TeamStats() {
         }
         return response.json();
       })
-      .then((data) => setStats(data.stats))
-      .catch(() => {
-        setStats(null);
-        setError("Unable to load team statistics");
+      .then((data) => {
+        if (active) {
+          setStats(data.stats);
+        }
       })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (active) {
+          setStats(null);
+          setError("Unable to load team statistics");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, [team]);
 
   return (

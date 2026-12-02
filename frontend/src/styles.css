@@ -52,6 +52,42 @@ select:focus-visible {
   background: #d6e2eb79;
 }
 
+.header-balance {
+  display: flex;
+  gap: 14px;
+}
+
+.header-balance > div {
+  display: grid;
+  justify-items: end;
+  color: #172033;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.header-balance span {
+  color: #58647a;
+  font-size: 0.8rem;
+}
+
+.header-balance {
+  display: flex;
+  gap: 14px;
+}
+
+.header-balance > div {
+  display: grid;
+  justify-items: end;
+  color: #172033;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.header-balance span {
+  color: #58647a;
+  font-size: 0.8rem;
+}
+
 .site-header nav {
   display: flex;
   align-items: stretch;
@@ -172,6 +208,7 @@ select:focus-visible {
 
 .auth-form label,
 .profile-form label,
+.admin-edit-form label,
 .team-select,
 .pl-matchup-picker {
   display: grid;
@@ -181,6 +218,8 @@ select:focus-visible {
 
 .auth-form input,
 .profile-form input,
+.admin-edit-form input,
+.admin-edit-form select,
 .team-select select {
   width: 100%;
   padding: 11px 12px;
@@ -192,12 +231,15 @@ select:focus-visible {
 
 .auth-form input:focus,
 .profile-form input:focus,
+.admin-edit-form input:focus,
+.admin-edit-form select:focus,
 .team-select select:focus {
   border-color: #7db8da;
 }
 
 .auth-form button[type="submit"],
-.profile-save {
+.profile-save,
+.admin-save {
   justify-self: start;
   min-width: 120px;
   padding: 10px 16px;
@@ -210,12 +252,14 @@ select:focus-visible {
 }
 
 .auth-form button[type="submit"]:hover:not(:disabled),
-.profile-save:hover:not(:disabled) {
+.profile-save:hover:not(:disabled),
+.admin-save:hover:not(:disabled) {
   background: #7db8da;
 }
 
 .auth-form button:disabled,
 .profile-actions button:disabled,
+.admin-edit-actions button:disabled,
 .secondary-button:disabled {
   cursor: wait;
   opacity: 0.65;
@@ -394,8 +438,70 @@ select:focus-visible {
   min-width: 900px;
 }
 
+.results-table {
+  min-width: 560px;
+}
+
+.admin-games-table {
+  min-width: 900px;
+}
+
+.admin-edit-row:hover {
+  background: #ffffff;
+}
+
+.admin-edit-row td {
+  background: #f8fafc;
+}
+
+.admin-add-game {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid #dce3ee;
+  background: #f8fafc;
+}
+
+.admin-add-game h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.admin-edit-form {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-edit-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.admin-result-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 14px;
+}
+
+.admin-edit-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.result-winner {
+  font-weight: 700;
+}
+
+.score-cell {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .games-table time,
 .picks-table time,
+.results-table time,
+.admin-games-table time,
 .table-note,
 .table-error {
   display: block;
@@ -407,13 +513,8 @@ select:focus-visible {
 .odds-cell,
 .result,
 .payout-cell,
-.house-pick,
 .saved-pick {
   white-space: nowrap;
-}
-
-.house-pick {
-  font-weight: 600;
 }
 
 .table-note {
@@ -432,6 +533,17 @@ select:focus-visible {
 .odds-cell,
 .payout-cell {
   font-variant-numeric: tabular-nums;
+}
+
+.wager-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.wager-field input {
+  width: 8rem;
+  padding: 6px;
 }
 
 .table-actions {
@@ -459,6 +571,15 @@ select:focus-visible {
   opacity: 0.55;
 }
 
+.table-actions .pick-button--selected,
+.table-actions .pick-button--selected:hover {
+  border-color: #2563eb;
+  color: #ffffff;
+  background: #2563eb;
+  cursor: default;
+  opacity: 1;
+}
+
 .saved-pick,
 .result--won {
   color: #166534;
@@ -479,6 +600,17 @@ select:focus-visible {
 
 .stats-controls {
   width: min(100%, 320px);
+}
+
+.games-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.games-filters .team-select {
+  width: 180px;
 }
 
 .stats-results {
@@ -574,15 +706,26 @@ select:focus-visible {
   font-size: 0.9rem;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1040px) {
   .site-header {
-    align-items: flex-start;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px;
     padding: 14px 20px 0;
   }
 
+  .header-balance {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .site-header .brand-button {
+    justify-self: start;
+  }
+
   .site-header nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
     width: 100%;
     overflow-x: auto;
   }
@@ -599,12 +742,23 @@ select:focus-visible {
     left: 10px;
   }
 
+}
+
+@media (max-width: 720px) {
   .site-main {
     width: min(calc(100% - 32px), 1120px);
     padding-top: 30px;
   }
 
   .profile-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-edit-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-result-fields {
     grid-template-columns: 1fr;
   }
 }
