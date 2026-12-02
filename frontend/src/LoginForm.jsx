@@ -43,6 +43,8 @@ function LoginForm({ onLogin }) {
     }
   }
 
+  /* ######################### Login Panel ######################### */
+
   return (
     <form className="auth-form" onSubmit={submitForm}>
       <div>

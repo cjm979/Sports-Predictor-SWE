@@ -38,6 +38,8 @@ function ProfileForm({ user, onSaved }) {
     setError("");
   }
 
+  /* ######################### Profile Fields ######################### */
+
   return (
     <form className="profile-form" onSubmit={submitProfile}>
       <div className="profile-fields">

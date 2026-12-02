@@ -6,7 +6,7 @@ import ProfileForm from "./ProfileForm.jsx";
 import RegisterForm from "./RegisterForm.jsx";
 import TeamStats from "./TeamStats.jsx";
 import UpcomingGames from "./UpcomingGames.jsx";
-
+import PredictionLab from "./PredictionLab";
 
 const labels = {
   checking: "Checking backend...",
@@ -19,9 +19,9 @@ const pages = [
   { id: "games", label: "Games" },
   { id: "picks", label: "My Picks" },
   { id: "stats", label: "Team Stats" },
-  { id: "profile", label: "Profile" },
+  { id: "prediction-lab", label: "Prediction Lab" },
+  { id: "profile", label: "Profile" }
 ];
-
 
 function App() {
   const [backendStatus, setBackendStatus] = useState("checking");
@@ -92,10 +92,17 @@ function App() {
     );
   }
 
+
+
+/* ######################### Sign in Page ######################### */
+
   if (!user) {
     return (
       <div className="auth-page">
-        <header className="auth-header">Sports Predictor</header>
+        <header className="auth-header">
+          <img src="/logo.png"  className="brand-logo"/>
+          <span>Sports Predictor</span>
+        </header>
         <main className="auth-main">
           <section className="auth-panel">
             <div className="auth-tabs" aria-label="Account access">
@@ -129,6 +136,8 @@ function App() {
     );
   }
 
+  /* ######################### Setting Page Content ######################### */
+
   let pageContent;
 
   if (activePage === "games") {
@@ -139,6 +148,8 @@ function App() {
         }}
       />
     );
+  } else if (activePage === "prediction-lab") {
+    pageContent = <PredictionLab />;
   } else if (activePage === "picks") {
     pageContent = <PredictionHistory refreshKey={historyRefresh} />;
   } else if (activePage === "stats") {
@@ -182,6 +193,8 @@ function App() {
     );
   }
 
+  /* ######################### Navigation Bar ######################### */
+
   return (
     <div className="app-shell">
       <header className="site-header">
@@ -190,7 +203,7 @@ function App() {
           type="button"
           onClick={() => setActivePage("dashboard")}
         >
-          Sports Predictor
+          <img src="/logo.png"  className="brand-logo"/>
         </button>
         <nav aria-label="Primary navigation">
           {pages.map((page) => (
