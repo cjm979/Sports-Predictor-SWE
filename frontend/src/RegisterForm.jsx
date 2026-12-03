@@ -50,6 +50,8 @@ function RegisterForm() {
     }
   }
 
+  /* ######################### Register Fields ######################### */
+
   return (
     <form className="auth-form" onSubmit={submitForm}>
       <div>
@@ -91,6 +93,8 @@ function RegisterForm() {
           required
         />
       </label>
+
+      /* ######################### Register Button ######################### */
 
       <button type="submit" disabled={submitting}>
         {submitting ? "Creating account..." : "Create account"}

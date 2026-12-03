@@ -4,29 +4,40 @@ from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+import math
+
 
 from flask import Flask, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+
 from backend.db import get_db, init_app
 from backend.games import GAME_FIELDS, init_app as init_games
+from backend.games import init_app as init_games
+from backend.analytics import calculate_team_stats
+from backend.prediction_model import calculate_prediction
 
 
 app = Flask(__name__)
+
 app.config["DATABASE"] = Path(
     os.environ.get(
         "DATABASE_PATH",
         str(Path(app.instance_path) / "sports_predictor.sqlite3"),
     )
 ).expanduser()
+
 app.config["GAMES_FILE"] = (
     Path(__file__).resolve().parent.parent / "nfl" / "games" / "games.csv"
 )
+
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev")
+
 init_app(app)
 init_games(app)
 
 
+# User dictionary for API responses
 def public_user(user):
     return {
         "id": user["id"],
@@ -36,6 +47,9 @@ def public_user(user):
     }
 
 
+# Determines if a pick is pending, won, or lost.
+# If a score is missing it means the game is undecided, otherwise
+# compare the winner with the predticion.
 def prediction_outcome(prediction):
     if prediction["home_score"] is None or prediction["away_score"] is None:
         return "pending"
@@ -50,6 +64,24 @@ def prediction_outcome(prediction):
     )
     return "won" if prediction["predicted_winner"] == winner else "lost"
 
+
+
+# Calculates the hypothetical return based on odds.
+# Unknown odds give None, 
+# ties/losses give 0, 
+# positive odds return the odds amount, 
+# and negative odds use 10000/absolute odds.
+def prediction_payout(outcome, odds):
+    if outcome == "pending" or odds is None or odds == 0:
+        return None
+
+    if outcome != "won":
+        return 0.0
+
+    if odds > 0:
+        return round(float(odds), 2)
+
+    return round(10000 / abs(odds), 2)
 
 def wager_unavailable_reason(game, odds, team):
     if game["home_score"] is not None or game["away_score"] is not None:
@@ -129,7 +161,8 @@ def wallet():
             database.execute("BEGIN")
         return jsonify(wallet_balances(database, user_id))
 
-
+# Authorization check for admin users.
+# Handles edge cases, like nonexistant user, etc. 
 def require_admin():
     user_id = session.get("user_id")
 
@@ -149,12 +182,13 @@ def require_admin():
 
     return None
 
-
+# Simple check:
+# Returns JSON status to verify API responds.
 @app.get("/api/health")
 def health():
     return jsonify(status="ok")
 
-
+# Loads games now or later in order of time.
 @app.get("/api/games")
 def upcoming_games():
     games = get_db().execute(
@@ -205,7 +239,39 @@ def admin_games():
 
     return jsonify(games=[dict(game) for game in games])
 
+# Admin only endpoint for creating NFL game manually.
+# Validates inputs and odds, insertes new game, and returns stored record.
+@app.get("/api/admin/games")
+def admin_games():
+    access_error = require_admin()
 
+    if access_error is not None:
+        return access_error
+
+    games = get_db().execute(
+        """
+        SELECT
+            id,
+            sport,
+            week,
+            home_team,
+            away_team,
+            starts_at,
+            home_odds,
+            away_odds,
+            home_score,
+            away_score
+        FROM games
+        ORDER BY datetime(starts_at) DESC, id DESC
+        """
+    ).fetchall()
+
+    return jsonify(games=[dict(game) for game in games])
+
+
+
+# Admin only endpoint for creating NFL game manually.
+# Validates inputs and odds, insertes new game, and returns stored record.
 @app.post("/api/admin/games")
 def create_game():
     access_error = require_admin()
@@ -525,6 +591,8 @@ def update_game_result(game_id):
     return jsonify(game=dict(updated_game))
 
 
+# /* ######################### House Predictions ######################### */
+
 @app.post("/api/admin/house-predictions")
 def submit_house_prediction():
     access_error = require_admin()
@@ -603,6 +671,7 @@ def submit_house_prediction():
         201,
     )
 
+# /* ######################### House Prediction History ######################### */
 
 @app.get("/api/house-predictions")
 def house_prediction_history():
@@ -616,6 +685,7 @@ def house_prediction_history():
 
     return jsonify(house_predictions=[dict(prediction) for prediction in predictions])
 
+# /* ######################### House Prediction Stats ######################### */
 
 @app.get("/api/house-predictions/performance")
 def house_prediction_performance():
@@ -654,6 +724,7 @@ def house_prediction_performance():
         }
     )
 
+# /* ######################### Game Results ######################### */
 
 @app.get("/api/games/results")
 def completed_game_results():
@@ -676,6 +747,7 @@ def completed_game_results():
 
     return jsonify(games=[dict(game) for game in games])
 
+# /* ######################### Team Stats ######################### */
 
 @app.get("/api/teams/<team>/stats")
 def team_statistics(team):
@@ -722,6 +794,7 @@ def team_statistics(team):
 
     return jsonify(stats=stats)
 
+# /* ######################### Predictions ######################### */
 
 @app.get("/api/predictions")
 def prediction_history():
@@ -765,6 +838,7 @@ def prediction_history():
 
     return jsonify(predictions=history)
 
+# /* ######################### Predictions-Performance ######################### */
 
 @app.get("/api/predictions/performance")
 def prediction_performance():
@@ -811,6 +885,7 @@ def prediction_performance():
         }
     )
 
+# /* ######################### Submitting Predictions ######################### */
 
 @app.post("/api/predictions")
 def submit_prediction():
@@ -1029,6 +1104,42 @@ def cancel_prediction(prediction_id):
     return jsonify(message="Prediction canceled")
 
 
+@app.delete("/api/predictions/<int:prediction_id>")
+def cancel_prediction(prediction_id):
+    user_id = session.get("user_id")
+    if user_id is None:
+        return jsonify(error="Authentication required"), 401
+
+    database = get_db()
+    with database:
+        database.execute("BEGIN IMMEDIATE")
+        prediction = database.execute(
+            """
+            SELECT games.starts_at, games.home_score, games.away_score
+            FROM predictions
+            JOIN games ON games.id = predictions.game_id
+            WHERE predictions.id = ? AND predictions.user_id = ?
+            """,
+            (prediction_id, user_id),
+        ).fetchone()
+
+        if prediction is None:
+            return jsonify(error="Prediction not found"), 404
+        if datetime.fromisoformat(prediction["starts_at"]) <= datetime.now(timezone.utc):
+            return jsonify(error="Game has already started"), 409
+        if prediction["home_score"] is not None or prediction["away_score"] is not None:
+            return jsonify(error="A score has already been recorded"), 409
+
+        database.execute(
+            "DELETE FROM predictions WHERE id = ? AND user_id = ?",
+            (prediction_id, user_id),
+        )
+
+    return jsonify(message="Prediction canceled")
+
+
+# /* ######################### Registering Logic ######################### */
+
 @app.post("/api/register")
 def register():
     data = request.get_json(silent=True)
@@ -1076,6 +1187,7 @@ def register():
         201,
     )
 
+# /* ######################### Login/Logout Logic ######################### */
 
 @app.post("/api/login")
 def login():
@@ -1171,6 +1283,121 @@ def update_current_user():
     ).fetchone()
 
     return jsonify(user=public_user(user))
+
+
+# /* ######################### Analytics and Performance Lab ######################### */
+
+DEFAULT_WEIGHTS = {
+    "winRate": 30,
+    "offense": 25,
+    "defense": 20,
+    "recentForm": 20,
+    "homeAdvantage": 5,
+}
+
+PREDICTION_FACTORS = set(DEFAULT_WEIGHTS)
+
+
+@app.post("/api/games/<int:game_id>/analysis")
+def analyze_game(game_id):
+
+    # Retrieve the selected game.
+
+    database = get_db()
+
+    game = database.execute(
+        """
+        SELECT id, home_team, away_team, starts_at
+        FROM games
+        WHERE id = ?
+        """,
+        (game_id,)
+    ).fetchone()
+
+    if game is None:
+        return jsonify(error="Game not found"), 404
+
+    # Retrieve the custom weights sent by React.
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify(error="Prediction weights are required"), 400
+
+    weights = data.get("weights")
+
+    if not isinstance(weights, dict):
+        return jsonify(error="Invalid prediction weights"), 400
+
+    if not set(weights).issubset(PREDICTION_FACTORS):
+        return jsonify(error="Unknown prediction factor"), 400
+
+    # Fill missing factors with zero and validate each weight.
+
+    custom_weights = {}
+
+    for factor in PREDICTION_FACTORS:
+        value = weights.get(factor, 0)
+
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 0 <= value <= 100
+        ):
+            return jsonify(error=f"Invalid weight: {factor}"), 400
+
+        custom_weights[factor] = value
+
+    if sum(custom_weights.values()) == 0:
+        return jsonify(error="At least one weight must be greater than zero"), 400
+
+    # Calculate each team's statistics.
+    #
+    # Only games completed before the selected matchup are considered.
+
+    game_date = game["starts_at"]
+
+    home_stats = calculate_team_stats(
+        game["home_team"],
+        game_date
+    )
+
+    away_stats = calculate_team_stats(
+        game["away_team"],
+        game_date
+    )
+
+    if home_stats is None or away_stats is None:
+        return jsonify(
+            error="Not enough completed games to analyze this matchup"
+        ), 422
+
+    # Calculate the user's custom prediction.
+
+    custom_prediction = calculate_prediction(
+        home_stats,
+        away_stats,
+        custom_weights
+    )
+
+    # Calculate the balanced baseline using fixed weights.
+
+    baseline_prediction = calculate_prediction(
+        home_stats,
+        away_stats,
+        DEFAULT_WEIGHTS
+    )
+
+    # Return the statistics and both predictions to React.
+
+    return jsonify(
+        home=home_stats,
+        away=away_stats,
+        prediction=custom_prediction,
+        baseline=baseline_prediction
+    )
+
 
 
 if __name__ == "__main__":
