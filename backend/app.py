@@ -241,37 +241,6 @@ def admin_games():
 
 # Admin only endpoint for creating NFL game manually.
 # Validates inputs and odds, insertes new game, and returns stored record.
-@app.get("/api/admin/games")
-def admin_games():
-    access_error = require_admin()
-
-    if access_error is not None:
-        return access_error
-
-    games = get_db().execute(
-        """
-        SELECT
-            id,
-            sport,
-            week,
-            home_team,
-            away_team,
-            starts_at,
-            home_odds,
-            away_odds,
-            home_score,
-            away_score
-        FROM games
-        ORDER BY datetime(starts_at) DESC, id DESC
-        """
-    ).fetchall()
-
-    return jsonify(games=[dict(game) for game in games])
-
-
-
-# Admin only endpoint for creating NFL game manually.
-# Validates inputs and odds, insertes new game, and returns stored record.
 @app.post("/api/admin/games")
 def create_game():
     access_error = require_admin()
@@ -1068,40 +1037,6 @@ def update_prediction(prediction_id):
             "selected_odds": selected_odds,
         }
     )
-
-
-@app.delete("/api/predictions/<int:prediction_id>")
-def cancel_prediction(prediction_id):
-    user_id = session.get("user_id")
-    if user_id is None:
-        return jsonify(error="Authentication required"), 401
-
-    database = get_db()
-    with database:
-        database.execute("BEGIN IMMEDIATE")
-        prediction = database.execute(
-            """
-            SELECT games.starts_at, games.home_score, games.away_score
-            FROM predictions
-            JOIN games ON games.id = predictions.game_id
-            WHERE predictions.id = ? AND predictions.user_id = ?
-            """,
-            (prediction_id, user_id),
-        ).fetchone()
-
-        if prediction is None:
-            return jsonify(error="Prediction not found"), 404
-        if datetime.fromisoformat(prediction["starts_at"]) <= datetime.now(timezone.utc):
-            return jsonify(error="Game has already started"), 409
-        if prediction["home_score"] is not None or prediction["away_score"] is not None:
-            return jsonify(error="A score has already been recorded"), 409
-
-        database.execute(
-            "DELETE FROM predictions WHERE id = ? AND user_id = ?",
-            (prediction_id, user_id),
-        )
-
-    return jsonify(message="Prediction canceled")
 
 
 @app.delete("/api/predictions/<int:prediction_id>")
